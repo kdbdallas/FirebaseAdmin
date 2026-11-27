@@ -1,0 +1,25 @@
+{
+  "id": "0000000000000000000000000000a001",
+  "title": "[Demo] SettingsView.swift - closure #1 in closure #1 in SettingsView.body.getter",
+  "subtitle": "EXC_BREAKPOINT",
+  "errorType": "FATAL",
+  "sampleEvent": "projects/123/apps/1:123:ios:abc123def456/events/00000000000000000000000000000001_1",
+  "uri": "https://console.firebase.google.com/v1/appid/project/demo-project/crashlytics/app/1:123:ios:abc123def456/issues/0000000000000000000000000000a001?&time=90d",
+  "firstSeenVersion": "1.0",
+  "lastSeenVersion": "1.0",
+  "signals": [
+    {
+      "signal": "SIGNAL_FRESH",
+      "description": "This issue first appeared today."
+    }
+  ],
+  "state": "OPEN",
+  "name": "projects/123/apps/1:123:ios:abc123def456/issues/0000000000000000000000000000a001",
+  "variants": [
+    {
+      "id": "0000000000000000000000000000b001",
+      "sampleEvent": "projects/123/apps/1:123:ios:abc123def456/events/00000000000000000000000000000001_1",
+      "uri": "https://console.firebase.google.com/v1/appid/project/demo-project/crashlytics/app/1:123:ios:abc123def456/issues/0000000000000000000000000000a001?&time=90d&subIssues=0000000000000000000000000000b001"
+    }
+  ]
+}

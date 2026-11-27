@@ -82,6 +82,14 @@ private struct PreviewAuthenticator: WebAuthenticating {
     func authenticate(url: URL, callbackScheme: String) async throws -> URL { throw AuthError.cancelled }
 }
 
+enum PreviewCrashlytics {
+    static func data(_ name: String) -> Data {
+        guard let url = Bundle.main.url(forResource: "preview_crashlytics_\(name)", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return Data("{}".utf8) }
+        return data
+    }
+}
+
 /// Answers Firebase Management API calls from `PreviewData`.
 private struct PreviewTransport: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -114,6 +122,13 @@ private struct PreviewTransport: HTTPTransport {
             // Never reaches Google: a fake message name so the composer can be inspected offline.
             let projectID = url.pathComponents.dropLast().last ?? ""
             body = ["name": "projects/\(projectID)/messages/0:1700000000000000%preview"]
+        } else if path.contains("/reports/") || path.contains("/issues/") || path.hasSuffix("/events") {
+            let name = path.hasSuffix("/events") ? "events" : path.contains("/issues/") ? "issue"
+                : path.hasSuffix("/topVersions") ? "topVersions" : path.hasSuffix("/topOperatingSystems") ? "topOperatingSystems"
+                : path.hasSuffix("/topIssues") ? "topIssues" : "topDevices"
+            // Sanitized live Crashlytics responses, bundled for Debug builds only.
+            let data = PreviewCrashlytics.data(name)
+            return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         } else if path.hasSuffix(":runReport") {
             body = Self.runReport(request.httpBody)
         } else {

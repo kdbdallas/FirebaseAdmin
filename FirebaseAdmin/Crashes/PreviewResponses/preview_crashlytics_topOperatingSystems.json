@@ -1,0 +1,28 @@
+{
+  "groups": [
+    {
+      "metrics": [
+        {
+          "startTime": "2026-11-20T16:11:41Z",
+          "endTime": "2026-11-27T16:11:41Z",
+          "eventsCount": "1",
+          "impactedUsersCount": "1",
+          "sessionsCount": "1",
+          "impactedSessionsCount": "1",
+          "totalUsersCount": "2",
+          "totalSessionsCount": "12",
+          "crashFreeUsersPercentage": 50,
+          "crashFreeSessionsPercentage": 91.66667
+        }
+      ],
+      "operatingSystem": {
+        "displayVersion": "26.6.2",
+        "os": "macOS",
+        "displayName": "macOS (26.6.2)"
+      }
+    }
+  ],
+  "name": "projects/123/apps/1:123:ios:abc123def456/reports/topOperatingSystems",
+  "displayName": "Top Operating Systems",
+  "usage": "Returns aggregate metrics, grouped by device operating systems and their versions. Operating systems are sorted by event count, in descending order. For mobile apps, totalUsersCount and totalSessionsCount represent the total distinct active users and sessions for each operating system version, computed from Crashlytics SDKs that support crash-free metrics. For web apps, filtering by custom keys via filterExpression is supported, and crashFreeUsersPercentage and crashFreeSessionsPercentage are not populated."
+}
