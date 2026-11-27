@@ -75,9 +75,26 @@ struct PropertyQuota: Decodable, Sendable, Equatable {
 
     var isLow: Bool { (lowestRemainingFraction ?? 1) < 0.20 }
 
-    /// Whole percent of today's tokens left (hourly when the daily figure is absent), rounded down.
-    var tokensLeftPercent: Int? {
-        (tokensPerDay?.remainingFraction ?? tokensPerHour?.remainingFraction).map { Int(($0 * 100).rounded(.down)) }
+    enum Window: Sendable, Equatable { case day, hour }
+
+    /// The window with the lowest remaining fraction (the day on a tie) and its remaining share as
+    /// a whole percent, rounded down. This is the budget that actually limits requests.
+    var binding: (window: Window, percent: Int)? {
+        let candidates: [(Window, Double)] = [(.day, tokensPerDay?.remainingFraction),
+                                              (.hour, tokensPerHour?.remainingFraction)]
+            .compactMap { window, fraction in fraction.map { (window, $0) } }
+        guard let lowest = candidates.reduce(nil as (Window, Double)?, { best, next in
+            guard let best else { return next }
+            return next.1 < best.1 ? next : best
+        }) else { return nil }
+        return (lowest.0, Int((lowest.1 * 100).rounded(.down)))
+    }
+
+    /// Banner copy for a low quota, naming the binding window.
+    var warningMessage: String? {
+        guard isLow, let binding else { return nil }
+        let unit = binding.window == .day ? "today's" : "this hour's"
+        return "Analytics quota for this property is running low: \(binding.percent)% of \(unit) tokens left."
     }
 }
 

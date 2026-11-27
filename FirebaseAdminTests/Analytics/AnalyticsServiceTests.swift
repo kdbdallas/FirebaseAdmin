@@ -74,11 +74,26 @@ private final class ReportTransport: HTTPTransport, @unchecked Sendable {
         #expect(!PropertyQuota(tokensPerDay: .init(consumed: 100_000, remaining: 100_000), tokensPerHour: nil).isLow)
     }
 
-    @Test func quotaPercentRoundsDownAndFallsBackToHourly() {
-        #expect(PropertyQuota(tokensPerDay: .init(consumed: 1, remaining: 2), tokensPerHour: nil).tokensLeftPercent == 66)
-        #expect(PropertyQuota(tokensPerDay: nil, tokensPerHour: .init(consumed: 1, remaining: 3)).tokensLeftPercent == 75)
-        #expect(PropertyQuota(tokensPerDay: nil, tokensPerHour: nil).tokensLeftPercent == nil)
-        #expect(!PropertyQuota(tokensPerDay: nil, tokensPerHour: nil).isLow)
+    @Test func bindingWindowRoundsDownAndNilWithoutBudgets() {
+        #expect(PropertyQuota(tokensPerDay: .init(consumed: 1, remaining: 2), tokensPerHour: nil).binding?.percent == 66)
+        #expect(PropertyQuota(tokensPerDay: nil, tokensPerHour: nil).binding == nil)
+        #expect(PropertyQuota(tokensPerDay: nil, tokensPerHour: nil).warningMessage == nil)
+        #expect(PropertyQuota(tokensPerDay: .init(consumed: 100, remaining: 100), tokensPerHour: nil).warningMessage == nil)
+    }
+
+    @Test func warningNamesHourWhenHourlyIsBinding() {
+        let q = PropertyQuota(tokensPerDay: .init(consumed: 10, remaining: 90), tokensPerHour: .init(consumed: 90, remaining: 10))
+        #expect(q.warningMessage == "Analytics quota for this property is running low: 10% of this hour's tokens left.")
+    }
+
+    @Test func warningNamesTodayWhenDailyIsBinding() {
+        let q = PropertyQuota(tokensPerDay: .init(consumed: 85, remaining: 15), tokensPerHour: .init(consumed: 20, remaining: 80))
+        #expect(q.warningMessage == "Analytics quota for this property is running low: 15% of today's tokens left.")
+    }
+
+    @Test func warningNamesHourWhenOnlyHourlyPresent() {
+        let q = PropertyQuota(tokensPerDay: nil, tokensPerHour: .init(consumed: 85, remaining: 15))
+        #expect(q.warningMessage == "Analytics quota for this property is running low: 15% of this hour's tokens left.")
     }
 
     @Test func overviewIssuesSixRequestsToRunReport() async throws {

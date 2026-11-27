@@ -37,7 +37,12 @@ struct AnalyticsView: View {
             ErrorStateView(error: error) { Task { await loadLink() } }
         case let .loaded(link):
             if let link {
-                overviewContent(link)
+                // The stream picker sits above the state switch so a failed or loading stream can
+                // always be changed, including back to "All streams".
+                VStack(spacing: 0) {
+                    StreamPicker(streams: streamChoices(link), streamID: $streamID)
+                    overviewContent
+                }
             } else {
                 ContentUnavailableView("Analytics isn't linked for this project", systemImage: "chart.xyaxis.line",
                                        description: Text("Link a Google Analytics property in the Firebase console to see usage here."))
@@ -45,15 +50,14 @@ struct AnalyticsView: View {
         }
     }
 
-    @ViewBuilder private func overviewContent(_ link: AnalyticsLink) -> some View {
+    @ViewBuilder private var overviewContent: some View {
         switch loader.overview.state {
         case .idle, .loading:
             ProgressView("Loading Analytics…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(error):
             ErrorStateView(error: error) { Task { await loadOverview() } }
         case let .loaded(overview):
-            AnalyticsContent(overview: overview, streams: streamChoices(link), streamID: $streamID,
-                             refreshError: loader.overview.refreshError) {
+            AnalyticsContent(overview: overview, refreshError: loader.overview.refreshError) {
                 Task { await loadOverview() }
             }
             .refreshable {
@@ -89,11 +93,32 @@ struct StreamChoice: Identifiable, Hashable {
     let label: String
 }
 
+/// "All streams" plus one entry per data stream.
+struct StreamPicker: View {
+    let streams: [StreamChoice]
+    @Binding var streamID: String?
+
+    var body: some View {
+        if !streams.isEmpty {
+            HStack {
+                Text("Stream")
+                Spacer()
+                Picker("Stream", selection: $streamID) {
+                    Text("All streams").tag(String?.none)
+                    ForEach(streams) { Text($0.label).tag(Optional($0.id)) }
+                }
+                .labelsHidden()
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+            .background(.bar)
+        }
+    }
+}
+
 /// Pure presentation of a loaded overview (also used by previews).
 struct AnalyticsContent: View {
     let overview: AnalyticsOverview
-    let streams: [StreamChoice]
-    @Binding var streamID: String?
     var refreshError: GoogleAPIError?
     var retry: () -> Void = {}
 
@@ -105,16 +130,8 @@ struct AnalyticsContent: View {
                 RefreshErrorBanner(error: refreshError, retry: retry)
                     .listRowInsets(EdgeInsets())
             }
-            if let quota = overview.quota, quota.isLow {
-                Section { QuotaBanner(percent: quota.tokensLeftPercent ?? 0) }
-            }
-            if !streams.isEmpty {
-                Section {
-                    Picker("Stream", selection: $streamID) {
-                        Text("All streams").tag(String?.none)
-                        ForEach(streams) { Text($0.label).tag(Optional($0.id)) }
-                    }
-                }
+            if let message = overview.quota?.warningMessage {
+                Section { QuotaBanner(message: message) }
             }
             Section {
                 LazyVGrid(columns: columns, spacing: 12) {
@@ -139,11 +156,11 @@ struct AnalyticsContent: View {
 }
 
 private struct QuotaBanner: View {
-    let percent: Int
+    let message: String
 
     var body: some View {
         Label {
-            Text("Analytics quota for this property is running low: \(percent)% of today's tokens left.")
+            Text(message)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
@@ -269,9 +286,11 @@ private struct AnalyticsContentPreview: View {
 
     var body: some View {
         NavigationStack {
-            AnalyticsContent(overview: overview,
-                             streams: [StreamChoice(id: "1", label: "Northwind (iOS)"), StreamChoice(id: "2", label: "Northwind (Android)")],
+            VStack(spacing: 0) {
+                StreamPicker(streams: [StreamChoice(id: "1", label: "Northwind (iOS)"), StreamChoice(id: "2", label: "Northwind (Android)")],
                              streamID: $stream)
+                AnalyticsContent(overview: overview)
+            }
                 .navigationTitle("Analytics")
                 .navigationBarTitleDisplayMode(.inline)
         }
