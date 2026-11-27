@@ -37,4 +37,26 @@ import Testing
         let favorites = try ctx.fetch(FetchDescriptor<FavoriteProject>())
         #expect(favorites.count == 2)
     }
+
+    @Test func tiedFavoritesKeepSameSurvivorRegardlessOfInsertOrder() throws {
+        let t = Date(timeIntervalSince1970: 1_000)
+        var survivors: [String] = []
+        for names in [["Alpha", "Beta"], ["Beta", "Alpha"]] {
+            let ctx = try inMemoryContext()
+            for name in names {
+                ctx.insert(FavoriteProject(accountEmail: "a@x.com", projectID: "p1", displayName: name, createdAt: t))
+            }
+            try ctx.save()
+            try Deduplicator.run(in: ctx)
+            let favorites = try ctx.fetch(FetchDescriptor<FavoriteProject>())
+            #expect(favorites.count == 1)
+            survivors.append(favorites[0].displayName)
+        }
+        #expect(survivors[0] == survivors[1])
+    }
+
+    @Test func fallbackContainerInMemoryReportsSyncUnavailable() throws {
+        let result = PersistenceController.makeContainerWithFallback(inMemory: true)
+        #expect(result.syncAvailable == false)
+    }
 }
