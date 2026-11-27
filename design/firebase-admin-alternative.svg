@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Firebase Admin alternative app icon</title>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFF9EC"/><stop offset="1" stop-color="#FFE7BA"/></linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#FFCB43"/><stop offset="1" stop-color="#F05A28"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#background)"/>
+  <!-- Faceted flame with a dashboard cutout. -->
+  <path d="M270 709 351 281c4-23 33-29 46-10l95 145 58-111c10-19 37-18 45 2l157 401-240 135Z" fill="#F9A825"/>
+  <path d="m270 709 222-293-95-145c-13-19-42-13-46 10Z" fill="#FFCB43"/>
+  <path d="m270 709 280-404c10-19 37-18 45 2l157 401-240 135Z" fill="url(#flame)"/>
+  <path d="m270 709 242 134 240-135-142-205Z" fill="#F46B29"/>
+  <!-- Control panel, with large legible analytics bars. -->
+  <rect x="350" y="548" width="324" height="210" rx="48" fill="#182D45"/>
+  <path d="M420 690v-43m92 43v-91m92 91v-65" fill="none" stroke="#FFF7E7" stroke-width="32" stroke-linecap="round"/>
+  <circle cx="746" cy="321" r="18" fill="#ED6C2C"/>
+  <circle cx="278" cy="433" r="12" fill="#F5AF36"/>
+</svg>
