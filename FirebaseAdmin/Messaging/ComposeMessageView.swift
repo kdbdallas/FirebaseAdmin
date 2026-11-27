@@ -97,7 +97,7 @@ struct ComposeMessageView: View {
             Section {
                 Button("Test (validate only)") { Task { await model.test() } }
                     .disabled(!model.canTest)
-                Button("Send…") { confirming = true }
+                Button("Send…") { model.beginConfirmation(); confirming = true }
                     .disabled(problems.isEmpty == false || model.isSending)
                 if model.isSending { ProgressView("Sending…") }
             } footer: {
@@ -109,12 +109,15 @@ struct ComposeMessageView: View {
                 NavigationLink("Saved topics (\(topics.count))") { SavedTopicsView(projectID: project.id) }
             }
         }
-        .sheet(isPresented: $confirming) {
-            SendConfirmationView(projectName: project.displayName, draft: model.draft,
+        .sheet(isPresented: $confirming, onDismiss: { model.cancelConfirmation() }) {
+            SendConfirmationView(projectName: project.displayName, projectID: project.id, draft: model.draft,
                                  acknowledged: $model.broadcastAcknowledged) {
                 confirming = false
                 Task { await model.send() }
-            } onCancel: { confirming = false }
+            } onCancel: {
+                model.cancelConfirmation()
+                confirming = false
+            }
         }
     }
 

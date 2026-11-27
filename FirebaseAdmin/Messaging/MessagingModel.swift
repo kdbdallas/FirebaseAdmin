@@ -35,18 +35,25 @@ final class MessagingModel {
     /// Validation only: needs a valid draft but no acknowledgement, since nothing is delivered.
     var canTest: Bool { draft.problems().isEmpty && !isSending }
 
+    /// Opening the send sheet always starts unacknowledged.
+    func beginConfirmation() { broadcastAcknowledged = false }
+    /// Cancelling or dismissing the send sheet drops any acknowledgement.
+    func cancelConfirmation() { broadcastAcknowledged = false }
+
     func test() async {
         guard canTest else { return }
+        isSending = true
         await perform(validateOnly: true)
     }
 
     func send() async {
         guard canSend else { return }
+        isSending = true
         await perform(validateOnly: false)
     }
 
+    /// Callers set `isSending` synchronously after their guard, before any suspension.
     private func perform(validateOnly: Bool) async {
-        isSending = true
         let snapshot = draft
         defer {
             isSending = false

@@ -41,6 +41,26 @@ import Testing
         #expect(!m.canSend)
     }
 
+    @Test func acknowledgementDoesNotSurviveCancelOrReopen() throws {
+        let (m, _, _) = try make()
+        m.beginConfirmation()
+        m.broadcastAcknowledged = true
+        m.cancelConfirmation()
+        #expect(!m.broadcastAcknowledged)
+        m.draft.title = "edited"
+        #expect(!m.canSend)
+        m.broadcastAcknowledged = true
+        m.beginConfirmation()
+        #expect(!m.broadcastAcknowledged)
+        #expect(!m.canSend)
+    }
+
+    @Test func testAndSendBackToBackSendOnce() async throws {
+        let (m, transport, _) = try make([ok()], delay: .milliseconds(100), target: .token("tok"))
+        async let a: Void = m.test(); async let b: Void = m.send(); _ = await (a, b)
+        #expect(transport.requests.count == 1)
+    }
+
     @Test func doubleSendSendsOnce() async throws {
         let (m, transport, _) = try make([ok()], delay: .milliseconds(100), target: .token("tok"))
         async let a: Void = m.send(); async let b: Void = m.send(); _ = await (a, b)

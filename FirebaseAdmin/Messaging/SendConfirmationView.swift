@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SendConfirmationView: View {
     let projectName: String
+    let projectID: String
     let draft: MessageDraft
     @Binding var acknowledged: Bool
     let onConfirm: () -> Void
@@ -18,7 +19,10 @@ struct SendConfirmationView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Project") { Text(projectName) }
+                Section("Project") {
+                    Text(projectName)
+                    Text(projectID).font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
                 Section("Target") {
                     LabeledContent(draft.target.kind.capitalized, value: draft.target.value)
                 }
