@@ -1,0 +1,58 @@
+name: FirebaseAdmin
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "26.0"
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: $(DEVELOPMENT_TEAM)
+targets:
+  FirebaseAdmin:
+    type: application
+    platform: iOS
+    sources:
+      - path: FirebaseAdmin
+        type: syncedFolder
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).FirebaseAdmin
+        INFOPLIST_FILE: Config/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/FirebaseAdmin.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+  FirebaseAdminTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FirebaseAdminTests
+        type: syncedFolder
+    dependencies:
+      - target: FirebaseAdmin
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).FirebaseAdminTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/FirebaseAdmin.app/FirebaseAdmin
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  FirebaseAdmin:
+    build:
+      targets:
+        FirebaseAdmin: all
+    test:
+      targets:
+        - FirebaseAdminTests

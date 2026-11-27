@@ -1,0 +1,9 @@
+// Copy to Local.xcconfig (git-ignored) and fill in.
+// Your Apple Developer Team ID.
+DEVELOPMENT_TEAM = YOURTEAMID
+// Reverse-DNS prefix; bundle ID becomes $(BUNDLE_ID_PREFIX).FirebaseAdmin
+BUNDLE_ID_PREFIX = com.yourcompany
+// iOS OAuth client ID, e.g. 123-abc.apps.googleusercontent.com
+GOOGLE_CLIENT_ID = 123-abc.apps.googleusercontent.com
+// Reversed client ID, e.g. com.googleusercontent.apps.123-abc
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.123-abc

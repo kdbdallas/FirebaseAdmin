@@ -1,0 +1,7 @@
+// Shared defaults. Override per machine in Local.xcconfig (git-ignored).
+BUNDLE_ID_PREFIX = com.example
+DEVELOPMENT_TEAM =
+GOOGLE_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID =
+
+#include? "Local.xcconfig"
