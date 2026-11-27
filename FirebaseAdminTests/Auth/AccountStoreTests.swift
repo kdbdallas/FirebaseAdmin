@@ -141,6 +141,16 @@ private final class FakeAuthenticator: WebAuthenticating {
         #expect(await endpoint.revoked == ["R1"])
     }
 
+    @Test func reportUnauthenticatedMarksOnlyThatAccount() async throws {
+        try seed("42", email: "a@b.co", refresh: "R1")
+        try seed("43", email: "c@d.co", refresh: "R2")
+        let store = makeStore()
+        await store.tokenProvider(for: "42").reportUnauthenticated()
+        #expect(store.needsSignIn == ["42"])
+        store.markNeedsSignIn("99")
+        #expect(store.needsSignIn == ["42"])
+    }
+
     @Test func cancelledSignInLeavesStateUnchanged() async {
         auth.error = .cancelled
         let store = makeStore()

@@ -3,6 +3,8 @@ import Observation
 
 protocol AccessTokenProviding: Sendable {
     func accessToken(forceRefresh: Bool) async throws -> String
+    /// Called by the API client when a request is still unauthorized after a token refresh.
+    func reportUnauthenticated() async
 }
 
 @MainActor @Observable
@@ -100,6 +102,11 @@ final class AccountStore {
         return try await task.value
     }
 
+    func markNeedsSignIn(_ id: String) {
+        guard accounts.contains(where: { $0.id == id }) else { return }
+        needsSignIn.insert(id)
+    }
+
     func tokenProvider(for id: String) -> any AccessTokenProviding {
         StoreTokenProvider(store: self, id: id)
     }
@@ -131,5 +138,8 @@ private struct StoreTokenProvider: AccessTokenProviding {
     let id: String
     func accessToken(forceRefresh: Bool) async throws -> String {
         try await store.accessToken(for: id, forceRefresh: forceRefresh)
+    }
+    func reportUnauthenticated() async {
+        await store.markNeedsSignIn(id)
     }
 }
