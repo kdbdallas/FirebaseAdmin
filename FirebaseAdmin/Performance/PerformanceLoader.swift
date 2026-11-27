@@ -232,7 +232,8 @@ final class PerformanceLoader {
 
     /// The cost guard's decision for `plan` against the ledger as it is now.
     private func reevaluate(_ plan: Plan) throws -> CostDecision {
-        let monthToDate = try UsageLedger.monthToDate(ledgerKey: plan.ledgerKey, at: now(), in: try ledgerContext())
+        let monthToDate = try UsageLedger.monthToDate(for: plan.billing, projectID: plan.projectID,
+                                                      at: now(), in: try ledgerContext())
         return CostGuard.evaluate(queryEstimates: plan.estimates, monthToDate: monthToDate,
                                   billing: plan.billing, policy: plan.policy)
     }

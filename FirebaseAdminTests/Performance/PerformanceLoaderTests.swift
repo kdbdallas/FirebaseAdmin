@@ -9,6 +9,7 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
     private var recorded: [URLRequest] = []
     private let tablesStatus: Int
     private let billing: String
+    private let billingStatus: Int
     private let dryRunBytes: Int64
     private let failingRuns: Int
     private let failure: Failure
@@ -18,10 +19,11 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
 
     enum Failure { case status(Int), urlError }
 
-    init(tablesStatus: Int = 200, billing: String = "billing_enabled", dryRunBytes: Int64 = 1_048_576,
+    init(tablesStatus: Int = 200, billing: String = "billing_enabled", billingStatus: Int = 200, dryRunBytes: Int64 = 1_048_576,
          failingRuns: Int = 0, failure: Failure = .status(400), runDelay: Duration? = nil, dryRunDelay: Duration? = nil) {
         self.tablesStatus = tablesStatus
         self.billing = billing
+        self.billingStatus = billingStatus
         self.dryRunBytes = dryRunBytes
         self.failingRuns = failingRuns
         self.failure = failure
@@ -47,7 +49,7 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
         let isDryRun = isQuery && ((try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any])?["dryRun"] as? Bool == true
         let (status, data): (Int, Data) = try lock.withLock {
             recorded.append(request)
-            if url.contains("cloudbilling.googleapis.com") { return (200, Fixture.data(billing)) }
+            if url.contains("cloudbilling.googleapis.com") { return (billingStatus, Fixture.data(billing)) }
             if url.hasSuffix("/datasets/firebase_performance/tables") {
                 return tablesStatus == 200 ? (200, Fixture.data("bq_tables")) : (tablesStatus, Fixture.data("bq_dataset_not_found"))
             }
@@ -158,6 +160,26 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
         guard case .needsConfirmation = warning else { Issue.record("expected the over-limit banner, got \(String(describing: warning))"); return }
         #expect(transport.realJobs.count == 4)
         #expect(try UsageLedger.monthToDate(ledgerKey: billedKey, at: .now, in: ctx) == tib - mib + 40 * mib)
+    }
+
+    @Test func unknownBillingCountsUsageOfEveryAccount() async throws {
+        let ctx = try inMemoryContext()
+        try UsageLedger.record(ledgerKey: billedKey, projectID: "other", bytes: tib - mib, at: .now, in: ctx)
+        let transport = PerformanceTransport(billing: "error_permission_denied", billingStatus: 403)
+        let loader = PerformanceLoader()
+        await load(loader, transport, ctx)
+        guard case .needsConfirmation(.needsConfirmation, _, _) = loader.phase else { Issue.record("got \(loader.phase)"); return }
+        #expect(transport.realJobs.isEmpty)
+    }
+
+    @Test func billedAccountCountsUsageRecordedUnderUnknownBilling() async throws {
+        let ctx = try inMemoryContext()
+        try UsageLedger.record(ledgerKey: "unknown:other", projectID: "other", bytes: tib - mib, at: .now, in: ctx)
+        let transport = PerformanceTransport()
+        let loader = PerformanceLoader()
+        await load(loader, transport, ctx)
+        guard case .needsConfirmation(.needsConfirmation, _, _) = loader.phase else { Issue.record("got \(loader.phase)"); return }
+        #expect(transport.realJobs.isEmpty)
     }
 
     @Test func warningIsShownWithTheReport() async throws {

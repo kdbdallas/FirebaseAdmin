@@ -21,6 +21,27 @@ enum UsageLedger {
         return try context.fetch(descriptor).reduce(0) { $0 + $1.bytesBilled }
     }
 
+    /// Month-to-date usage that the cost guard checks `projectID`'s queries against. Unknown
+    /// billing counts as billed, to be safe: an unknown project could share any billing account,
+    /// so it counts every entry this month (an upper bound), and a billed account also counts
+    /// every entry recorded under unknown billing. A sandbox counts only its own project.
+    @MainActor
+    static func monthToDate(for billing: BillingStatus, projectID: String, at date: Date, in context: ModelContext) throws -> Int64 {
+        let month = monthKey(for: date)
+        let ownKey = billing.ledgerKey(projectID: projectID)
+        let counts: (String) -> Bool = switch billing {
+        case .noBilling: { $0 == ownKey }
+        case .billed: { $0 == ownKey || $0.hasPrefix(BillingStatus.unknownLedgerPrefix) }
+        case .unknown: { _ in true }
+        }
+        let descriptor = FetchDescriptor<UsageEntry>(predicate: #Predicate { $0.monthKey == month })
+        return try context.fetch(descriptor).reduce(Int64(0)) { total, entry in
+            guard counts(entry.ledgerKey) else { return total }
+            let (sum, overflow) = total.addingReportingOverflow(entry.bytesBilled)
+            return overflow ? .max : sum
+        }
+    }
+
     @MainActor
     static func record(ledgerKey: String, projectID: String, bytes: Int64, at date: Date, in context: ModelContext) throws {
         context.insert(UsageEntry(ledgerKey: ledgerKey, monthKey: monthKey(for: date),

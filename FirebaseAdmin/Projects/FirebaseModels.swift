@@ -35,11 +35,13 @@ enum BillingStatus: Hashable, Sendable {
     case billed(accountID: String)
     case unknown
 
+    static let unknownLedgerPrefix = "unknown:"
+
     func ledgerKey(projectID: String) -> String {
         switch self {
         case let .billed(accountID): "billingAccounts/\(accountID)"
         case .noBilling: "sandbox:\(projectID)"
-        case .unknown: "unknown:\(projectID)"
+        case .unknown: Self.unknownLedgerPrefix + projectID
         }
     }
 
