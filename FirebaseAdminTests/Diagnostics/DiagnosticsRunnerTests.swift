@@ -92,6 +92,52 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("fcm.json").path))
     }
 
+    private static let groupBody = """
+    {"groups":[{"issue":{"id":"abc123","name":"projects/123/apps/1:123:ios:abc/issues/abc123","sampleEvent":"projects/123/apps/1:123:ios:abc/events/ev1"}}]}
+    """
+
+    @Test func extraCrashlyticsResponsesAreSaved() async throws {
+        let transport = RoutingTransport([
+            .init(contains: "reports/topIssues", status: 200, body: Self.groupBody),
+            .init(contains: "/issues/abc123", status: 200, body: #"{"id":"abc123"}"#),
+            .init(contains: "/events?", status: 200, body: #"{"events":[]}"#),
+        ] + okRoutes)
+        let (runner, dir) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        for name in ["topVersions", "topOperatingSystems", "topDevices", "issue", "events"] {
+            #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("crashlytics-\(name).json").path), "\(name)")
+        }
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("crashlytics-sampleEvent.json").path))
+        let urls = transport.requests.map { $0.url!.absoluteString }
+        #expect(urls.contains { $0.contains("reports/topAppleDevices") })
+        let events = try #require(urls.first { $0.contains("/events?") })
+        #expect(events.contains("filter.issue.id=abc123") && events.contains("page_size=3") && events.contains("filter.interval.start_time="))
+        guard case let .passed(summary) = checks.first(where: { $0.id == "crashlytics-default" })?.outcome else {
+            Issue.record("crashlytics-default should pass"); return
+        }
+        #expect(summary.contains("topVersions OK") && summary.contains("events OK"))
+        // The target-project check stays a plain topIssues call.
+        #expect(urls.filter { $0.contains("reports/topVersions") }.count == 1)
+    }
+
+    @Test func eventsFailureFallsBackToSampleEventAndOthersStillPass() async throws {
+        let transport = RoutingTransport([
+            .init(contains: "reports/topIssues", status: 200, body: Self.groupBody),
+            .init(contains: "/events?", status: 404, body: #"{"error":{"code":404,"message":"nope","status":"NOT_FOUND"}}"#),
+            .init(contains: "/events/ev1", status: 200, body: #"{"name":"ev1"}"#),
+        ] + okRoutes)
+        let (runner, dir) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        for check in checks {
+            guard case .passed = check.outcome else { Issue.record("\(check.id): \(check.outcome)"); continue }
+        }
+        guard case let .passed(summary) = checks.first(where: { $0.id == "crashlytics-default" })?.outcome else { return }
+        #expect(summary.contains("events failed") && summary.contains("sampleEvent OK"))
+        let events = try Data(contentsOf: dir.appendingPathComponent("crashlytics-events.json"))
+        #expect(String(decoding: events, as: UTF8.self).contains("error"))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("crashlytics-sampleEvent.json").path))
+    }
+
     @Test func disabledAnalyticsFailsButOthersStillRun() async throws {
         let disabled = """
         {"error":{"code":403,"message":"API disabled","status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED","metadata":{"service":"analyticsdata.googleapis.com"}}]}}

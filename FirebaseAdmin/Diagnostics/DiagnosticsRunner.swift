@@ -66,7 +66,11 @@ struct DiagnosticsRunner: Sendable {
                 guard let app = apps.first else { throw Failure(message: "No apps in this project") }
                 let url = URL(string: "https://firebasecrashlytics.googleapis.com/v1alpha/projects/\(project.number)/apps/\(app.id)/reports/topIssues?page_size=1")!
                 let data = try await crashClient.data(APIRequest(api: .crashlytics, url: url, targetProjectID: projectID))
-                return "topIssues OK" + Self.keysSummary(data) + save(id, data)
+                var summary = "topIssues OK" + Self.keysSummary(data) + save(id, data)
+                if id == "crashlytics-default" {
+                    summary += await extraCrashlytics(client: crashClient, project: project, app: app, topIssues: data)
+                }
+                return summary
             })
         }
 
@@ -99,6 +103,52 @@ struct DiagnosticsRunner: Sendable {
     }
 
     // MARK: - Private
+
+    private static let crashlyticsBase = "https://firebasecrashlytics.googleapis.com/v1alpha"
+
+    /// Best-effort extra Crashlytics requests; each saves its raw body (or an error JSON) and never throws.
+    private func extraCrashlytics(client: GoogleAPIClient, project: FirebaseProject, app: ProjectApp, topIssues: Data) async -> String {
+        let parent = "\(Self.crashlyticsBase)/projects/\(project.number)/apps/\(app.id)"
+        let end = Date()
+        let formatter = ISO8601DateFormatter()
+        let interval = "filter.interval.start_time=\(formatter.string(from: end.addingTimeInterval(-7 * 86_400)))"
+            + "&filter.interval.end_time=\(formatter.string(from: end))"
+        let devices = app.platform == .ios ? "topAppleDevices" : "topAndroidDevices"
+
+        /// Returns true when the request succeeded.
+        func fetch(_ label: String, _ file: String, _ url: String, _ summary: inout String) async -> Bool {
+            do {
+                let data = try await client.data(APIRequest(
+                    api: .crashlytics, url: URL(string: url)!, targetProjectID: project.id))
+                summary += "; \(label) OK" + save(file, data)
+                return true
+            } catch {
+                let message = Self.describe(error)
+                summary += "; \(label) failed: \(message)" + save(file, Self.errorJSON(message))
+                return false
+            }
+        }
+
+        var summary = ""
+        _ = await fetch("topVersions", "crashlytics-topVersions", "\(parent)/reports/topVersions?page_size=5&\(interval)", &summary)
+        _ = await fetch("topOperatingSystems", "crashlytics-topOperatingSystems", "\(parent)/reports/topOperatingSystems?page_size=5&\(interval)", &summary)
+        _ = await fetch(devices, "crashlytics-topDevices", "\(parent)/reports/\(devices)?page_size=5&\(interval)", &summary)
+
+        struct TopIssues: Decodable {
+            struct Group: Decodable { struct Issue: Decodable { var id: String?; var name: String?; var sampleEvent: String? }; var issue: Issue? }
+            var groups: [Group]?
+        }
+        guard let issue = (try? JSONDecoder().decode(TopIssues.self, from: topIssues))?.groups?.first?.issue,
+              let issueID = issue.id else { return summary }
+        let issueURL = issue.name.map { "\(Self.crashlyticsBase)/\($0)" } ?? "\(parent)/issues/\(issueID)"
+        _ = await fetch("issue", "crashlytics-issue", issueURL, &summary)
+        let eventsOK = await fetch("events", "crashlytics-events",
+                                   "\(parent)/events?filter.issue.id=\(issueID)&page_size=3&\(interval)", &summary)
+        if !eventsOK, let sample = issue.sampleEvent {
+            _ = await fetch("sampleEvent", "crashlytics-sampleEvent", "\(Self.crashlyticsBase)/\(sample)", &summary)
+        }
+        return summary
+    }
 
     private func bigQuery(client: GoogleAPIClient, projectID: String) async throws -> String {
         let base = "https://bigquery.googleapis.com/bigquery/v2/projects/\(projectID)/datasets/firebase_performance/tables"
