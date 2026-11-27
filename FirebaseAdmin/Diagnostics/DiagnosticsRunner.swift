@@ -256,6 +256,9 @@ struct DiagnosticsRunner: Sendable {
         case let GoogleAPIError.serviceDisabled(service, url):
             "API disabled: \(service.isEmpty ? "unknown service" : service)" + (url.map { " (\($0.absoluteString))" } ?? "")
         case let GoogleAPIError.permissionDenied(message): "Permission denied: \(message)"
+        case let GoogleAPIError.analyticsPropertyAccess(propertyID, message):
+            "No Google Analytics access to property \(propertyID): \(message)"
+        case let GoogleAPIError.missingScope(message): "Missing sign-in permission: \(message)"
         case GoogleAPIError.unauthenticated: "Not authenticated"
         case let GoogleAPIError.notFound(message): "Not found: \(message)"
         case let GoogleAPIError.quotaExceeded(message): "Quota exceeded: \(message)"

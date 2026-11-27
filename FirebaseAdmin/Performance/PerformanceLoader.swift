@@ -315,7 +315,8 @@ final class PerformanceLoader {
     /// Anything else (cancellation, network errors, 5xx, timeouts) may hide a billed job.
     static func wasRejected(_ error: any Error) -> Bool {
         switch error as? GoogleAPIError {
-        case .serviceDisabled, .permissionDenied, .unauthenticated, .notFound, .invalidArgument: true
+        case .serviceDisabled, .permissionDenied, .analyticsPropertyAccess, .missingScope, .unauthenticated,
+             .notFound, .invalidArgument: true
         case .quotaExceeded: true // 429 / RESOURCE_EXHAUSTED: refused before running
         case let .server(status, _): (400..<500).contains(status)
         case .network, .decoding, nil: false

@@ -45,6 +45,27 @@ import Testing
         #expect(p.detail == "x")
     }
 
+    @Test func analyticsPropertyAccessPointsToGoogleAnalytics() {
+        let p = ErrorPresentation(.analyticsPropertyAccess(propertyID: "123", message: "x"), accountEmail: "a@b.co", feature: "Analytics")
+        #expect(p.title == "No access in Google Analytics")
+        #expect(p.message == "Firebase shows Analytics through your Firebase role, but this app reads it from Google Analytics, where a@b.co doesn't have access to property 123. Ask an admin of that property to add you as a Viewer under Admin > Property access management.")
+        #expect(p.actionTitle == "Open Google Analytics")
+        #expect(p.actionURL == URL(string: "https://analytics.google.com/analytics/web/"))
+        #expect(p.detail == "x")
+    }
+
+    @Test func missingScopeAsksToSignInAgain() {
+        let p = ErrorPresentation(.missingScope("x"), accountEmail: "a@b.co", feature: "Analytics")
+        #expect(p.title == "Permission not given at sign-in")
+        #expect(p.message == "When a@b.co signed in, this app wasn't allowed to read Analytics. Sign in again and tick every box Google shows.")
+        #expect(p.actionTitle == "Sign in again")
+        #expect(p.actionURL == nil)
+        #expect(p.detail == "x")
+        #expect(GoogleAPIError.missingScope("x").needsSignIn)
+        #expect(GoogleAPIError.unauthenticated.needsSignIn)
+        #expect(!GoogleAPIError.permissionDenied("x").needsSignIn)
+    }
+
     @Test func unauthenticated() {
         let p = ErrorPresentation(.unauthenticated, accountEmail: "a@b.co")
         #expect(p.actionTitle == "Sign in again")

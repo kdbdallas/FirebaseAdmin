@@ -59,8 +59,12 @@ struct AnalyticsService: Sendable {
         guard let url = URL(string: "https://analyticsdata.googleapis.com/v1beta/properties/\(propertyID):runReport") else {
             throw GoogleAPIError.decoding("Invalid property ID \(propertyID)")
         }
-        return try await client.data(APIRequest(api: .analyticsData, method: "POST", url: url,
-                                                body: try request.encoded(), targetProjectID: projectID))
+        do {
+            return try await client.data(APIRequest(api: .analyticsData, method: "POST", url: url,
+                                                    body: try request.encoded(), targetProjectID: projectID))
+        } catch GoogleAPIError.permissionDenied(let message) {
+            throw GoogleAPIError.analyticsPropertyAccess(propertyID: propertyID, message: message)
+        }
     }
 
     // MARK: - Requests

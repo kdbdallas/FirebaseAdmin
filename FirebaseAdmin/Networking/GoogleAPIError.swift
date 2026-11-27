@@ -3,6 +3,11 @@ import Foundation
 enum GoogleAPIError: Error, Equatable, Sendable {
     case serviceDisabled(service: String, activationURL: URL?)
     case permissionDenied(String)
+    /// The Analytics Data API refused a property: the account isn't a user on that Google Analytics
+    /// property, even when Firebase shows its Analytics through the account's Firebase role.
+    case analyticsPropertyAccess(propertyID: String, message: String)
+    /// The saved sign-in lacks a scope the request needs (an unticked box on Google's consent screen).
+    case missingScope(String)
     case unauthenticated
     case notFound(String)
     case quotaExceeded(String)
@@ -13,6 +18,14 @@ enum GoogleAPIError: Error, Equatable, Sendable {
 }
 
 extension GoogleAPIError {
+    /// Errors that signing in again can fix.
+    var needsSignIn: Bool {
+        switch self {
+        case .unauthenticated, .missingScope: true
+        default: false
+        }
+    }
+
     private struct Envelope: Decodable {
         struct Body: Decodable {
             struct Detail: Decodable {
@@ -42,6 +55,9 @@ extension GoogleAPIError {
             return .serviceDisabled(
                 service: detail.metadata?.service ?? "",
                 activationURL: detail.metadata?.activationUrl.flatMap(URL.init(string:)))
+        }
+        if parsed?.details?.contains(where: { $0.reason == "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }) == true {
+            return .missingScope(message)
         }
         if code == "PERMISSION_DENIED" { return .permissionDenied(message) }
         if status == 404 { return .notFound(message) }

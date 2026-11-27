@@ -74,6 +74,14 @@ import Testing
         }
     }
 
+    @Test func missingScopeParsedBeforePermissionDenied() async {
+        let body = Data(#"{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}"#.utf8)
+        let (client, _, _) = make([.response(status: 403, body: body)])
+        await #expect(throws: GoogleAPIError.missingScope("Request had insufficient authentication scopes.")) {
+            try await client.data(req)
+        }
+    }
+
     @Test func notFoundAndQuota() async {
         let notFound = Data(#"{"error":{"code":404,"message":"gone","status":"NOT_FOUND"}}"#.utf8)
         let (c1, _, _) = make([.response(status: 404, body: notFound)])

@@ -25,6 +25,20 @@ struct ErrorPresentation: Equatable {
             title = "No access"
             message = "Your account \(accountEmail) doesn't have access to \(feature ?? "this") on this project."
             detail = text
+        case let .analyticsPropertyAccess(propertyID, text):
+            title = "No access in Google Analytics"
+            message = "Firebase shows Analytics through your Firebase role, but this app reads it from Google Analytics, "
+                + "where \(accountEmail) doesn't have access to property \(propertyID). "
+                + "Ask an admin of that property to add you as a Viewer under Admin > Property access management."
+            actionTitle = "Open Google Analytics"
+            actionURL = URL(string: "https://analytics.google.com/analytics/web/")
+            detail = text
+        case .missingScope(let text):
+            title = "Permission not given at sign-in"
+            message = "When \(accountEmail) signed in, this app wasn't allowed to read \(feature ?? "this data"). "
+                + "Sign in again and tick every box Google shows."
+            actionTitle = "Sign in again"
+            detail = text
         case .unauthenticated:
             title = "Sign-in needed"
             message = "Google no longer accepts the saved sign-in for \(accountEmail)."

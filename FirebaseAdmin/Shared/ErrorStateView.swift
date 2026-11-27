@@ -45,7 +45,7 @@ struct ErrorStateView: View {
                 }
             }
         } actions: {
-            if error == .unauthenticated, let account {
+            if error.needsSignIn, let account {
                 Button {
                     Task { await signIn(account.id) }
                 } label: {
@@ -65,8 +65,8 @@ struct ErrorStateView: View {
     private var symbol: String {
         switch error {
         case .serviceDisabled: "power"
-        case .permissionDenied: "lock"
-        case .unauthenticated: "person.crop.circle.badge.exclamationmark"
+        case .permissionDenied, .analyticsPropertyAccess: "lock"
+        case .unauthenticated, .missingScope: "person.crop.circle.badge.exclamationmark"
         case .network: "wifi.exclamationmark"
         case .quotaExceeded: "hourglass"
         default: "exclamationmark.triangle"

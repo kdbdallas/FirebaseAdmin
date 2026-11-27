@@ -24,6 +24,25 @@ private final class ReportTransport: HTTPTransport, @unchecked Sendable {
         AnalyticsService(client: GoogleAPIClient(transport: transport, tokens: FakeTokenProvider()))
     }
 
+    private static func denied(_ json: String) -> StubTransport {
+        StubTransport(Array(repeating: .response(status: 403, body: Data(json.utf8)), count: 6))
+    }
+
+    @Test func propertyPermissionDeniedNamesTheProperty() async {
+        let s = service(Self.denied(#"{"error":{"code":403,"message":"User does not have sufficient permissions for this property.","status":"PERMISSION_DENIED"}}"#))
+        await #expect(throws: GoogleAPIError.analyticsPropertyAccess(
+            propertyID: "123", message: "User does not have sufficient permissions for this property.")) {
+            try await s.overview(propertyID: "123", range: .last28, streamID: nil)
+        }
+    }
+
+    @Test func missingScopeIsNotReportedAsPropertyAccess() async {
+        let s = service(Self.denied(#"{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED","details":[{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}"#))
+        await #expect(throws: GoogleAPIError.missingScope("Request had insufficient authentication scopes.")) {
+            try await s.overview(propertyID: "123", range: .last28, streamID: nil)
+        }
+    }
+
     @Test func kpiRequestBody() throws {
         let body = try JSONSerialization.jsonObject(with: AnalyticsService.kpiRequest(range: .last28, streamID: "s1").encoded()) as! [String: Any]
         let ranges = body["dateRanges"] as! [[String: String]]
