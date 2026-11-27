@@ -63,6 +63,7 @@ struct ProjectDetailView: View {
                 .background(.bar)
             }
             .navigationTitle(project.displayName)
+            .navigationSubtitle(project.id)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if section.usesApp, let list = apps.state.value, list.count > 1 {
