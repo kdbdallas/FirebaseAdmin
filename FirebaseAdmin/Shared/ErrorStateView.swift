@@ -81,3 +81,31 @@ struct ErrorStateView: View {
         }
     }
 }
+
+/// Small inline notice for a failed refresh while the previously loaded data stays visible.
+struct RefreshErrorBanner: View {
+    let error: GoogleAPIError
+    let retry: () -> Void
+
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        let p = ErrorPresentation(error, accountEmail: services.accounts.activeAccount?.email ?? "this account")
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Couldn't refresh").font(.footnote.weight(.semibold))
+                Text(p.title).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button("Retry", action: retry)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+}

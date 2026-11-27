@@ -4,11 +4,19 @@ import Observation
 /// Runs one load at a time for a key (e.g. account, project, app, range) and guarantees that a
 /// result is only stored while its load is still the newest one. Starting a new load cancels the
 /// previous in-flight work; a result that arrives afterwards anyway is dropped.
+///
+/// A failed reload of the same key keeps the loaded value on screen (`state` stays `.loaded`) and
+/// reports the failure in `refreshError` instead, so a network blip never wipes good data.
 @MainActor @Observable
 final class LoadCoordinator<Key: Hashable & Sendable, Value: Sendable> {
     private(set) var state: LoadState<Value> = .idle
     /// The key of the newest load (nil before the first load and after `reset()`).
     private(set) var key: Key?
+    /// The newest successfully loaded value for `key` (nil after a key change or `reset()`).
+    private(set) var lastValue: Value?
+    /// Set when a same-key reload fails while a value is shown; cleared by the next success,
+    /// a key change or `reset()`.
+    private(set) var refreshError: GoogleAPIError?
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -22,6 +30,10 @@ final class LoadCoordinator<Key: Hashable & Sendable, Value: Sendable> {
         inFlight?.cancel()
         generation += 1
         let token = generation
+        if key != self.key {
+            lastValue = nil
+            refreshError = nil
+        }
         if key != self.key || state.value == nil { state = .loading }
         self.key = key
 
@@ -45,6 +57,8 @@ final class LoadCoordinator<Key: Hashable & Sendable, Value: Sendable> {
         inFlight = nil
         generation += 1
         key = nil
+        lastValue = nil
+        refreshError = nil
         state = .idle
     }
 
@@ -53,11 +67,19 @@ final class LoadCoordinator<Key: Hashable & Sendable, Value: Sendable> {
         switch outcome {
         case let .success(value):
             state = .loaded(value)
+            lastValue = value
+            refreshError = nil
         case let .failure(error):
             // A cancelled load (caller went away or a newer load started) leaves the state alone,
             // whatever error the work produced while unwinding.
             if error is CancellationError || cancelled { return }
-            state = .failed(error as? GoogleAPIError ?? .network(String(describing: error)))
+            let apiError = error as? GoogleAPIError ?? .network(String(describing: error))
+            // Only same-key reloads reach this point with a value (a key change clears it).
+            if state.value != nil {
+                refreshError = apiError
+            } else {
+                state = .failed(apiError)
+            }
         }
     }
 }

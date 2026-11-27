@@ -27,6 +27,18 @@ import Testing
         #expect(model.visible().map(\.id) == ["northwind-notification-token"])
     }
 
+    @Test func failedRefreshStillResolvesProjects() async {
+        let body = Data(#"{"results":[{"projectId":"northwind","projectNumber":"1","displayName":"Northwind"}]}"#.utf8)
+        let transport = StubTransport([.response(status: 200, body: body), .failure(URLError(.notConnectedToInternet))])
+        let service = FirebaseManagementService(client: GoogleAPIClient(transport: transport, tokens: FakeTokenProvider()))
+        let model = ProjectListModel()
+        await model.load(using: service, accountID: "A")
+        await model.load(using: service, accountID: "A")
+        #expect(model.project(id: "northwind")?.displayName == "Northwind")
+        #expect(model.visible().map(\.id) == ["northwind"])
+        guard case .network = model.refreshError else { Issue.record("expected a network refresh error, got \(String(describing: model.refreshError))"); return }
+    }
+
     @Test func resetClearsProjects() async {
         let model = ProjectListModel()
         await model.load(using: service(["x"]), accountID: "A")

@@ -14,10 +14,22 @@ final class ProjectListModel {
     /// The account whose projects `projects` belongs to (or is loading).
     var accountID: String? { coordinator.key }
 
+    /// A failed refresh while the previous list stays on screen.
+    var refreshError: GoogleAPIError? { coordinator.refreshError }
+
     init() {}
 
     func load(using service: FirebaseManagementService, accountID: String) async {
         await coordinator.load(key: accountID) { try await service.listProjects() }
+    }
+
+    /// Loads the active account's projects, or clears the list when there is no account.
+    func load(services: AppServices) async {
+        guard let accountID = services.accounts.activeAccountID else {
+            reset()
+            return
+        }
+        await load(using: FirebaseManagementService(client: services.client(for: accountID)), accountID: accountID)
     }
 
     func reset() {

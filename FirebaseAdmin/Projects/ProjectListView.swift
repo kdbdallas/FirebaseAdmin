@@ -131,6 +131,12 @@ struct ProjectListView: View {
             }
         }
         .overlay { listOverlay(isEmpty: all.isEmpty) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isCurrent, let error = model.refreshError {
+                RefreshErrorBanner(error: error) { Task { await load() } }
+                    .background(.bar)
+            }
+        }
         .searchable(text: $model.searchText, prompt: "Search projects")
         .refreshable { await load() }
     }
@@ -210,12 +216,7 @@ struct ProjectListView: View {
     }
 
     private func load() async {
-        guard let accountID = services.accounts.activeAccountID else {
-            model.reset()
-            return
-        }
-        let service = FirebaseManagementService(client: services.client(for: accountID))
-        await model.load(using: service, accountID: accountID)
+        await model.load(services: services)
     }
 
     private static let logger = Logger(subsystem: "FirebaseAdmin", category: "ProjectList")

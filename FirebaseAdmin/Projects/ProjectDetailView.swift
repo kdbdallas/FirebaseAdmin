@@ -105,6 +105,13 @@ struct ProjectDetailView: View {
                     // Defense in depth for Tasks 9–12: a section's state never outlives its
                     // account, project or app. Range changes are handled by each loader's key.
                     .id(SectionIdentity(accountID: accountID, projectID: project.id, appID: selectedApp(in: list)?.id))
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        // A failed app-list refresh keeps the section; it only shows this notice.
+                        if let error = apps.refreshError {
+                            RefreshErrorBanner(error: error) { Task { await loadApps() } }
+                                .background(.bar)
+                        }
+                    }
             }
         } else {
             ContentUnavailableView("No account", systemImage: "person.crop.circle.badge.questionmark",

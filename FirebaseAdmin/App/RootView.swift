@@ -52,7 +52,9 @@ struct RootView: View {
             if model.accountID == accountID, let project = model.project(id: selection.projectID) {
                 ProjectDetailView(project: project)
                     .id(DetailIdentity(accountID: accountID, projectID: project.id))
-            } else if model.accountID == accountID, !model.projects.isLoading {
+            } else if model.accountID == accountID, let error = model.projects.error {
+                ErrorStateView(error: error) { Task { await model.load(services: services) } }
+            } else if model.accountID == accountID, model.projects.value != nil {
                 ContentUnavailableView("Project unavailable", systemImage: "questionmark.folder",
                                        description: Text("This project isn't in the account's project list."))
             } else {

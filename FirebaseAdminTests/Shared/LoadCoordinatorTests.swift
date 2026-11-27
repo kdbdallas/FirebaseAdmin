@@ -101,6 +101,54 @@ import Testing
         guard case .loading = c.state else { Issue.record("expected loading to remain, got \(c.state)"); return }
     }
 
+    @Test func sameKeyRefreshFailureKeepsValueAndSetsRefreshError() async {
+        let c = LoadCoordinator<String, Int>()
+        await c.load(key: "A") { 1 }
+        await c.load(key: "A") { throw GoogleAPIError.network("offline") }
+        guard case .loaded(1) = c.state else { Issue.record("expected the old value, got \(c.state)"); return }
+        #expect(c.lastValue == 1)
+        #expect(c.refreshError == .network("offline"))
+    }
+
+    @Test func differentKeyFailureGoesToFailed() async {
+        let c = LoadCoordinator<String, Int>()
+        await c.load(key: "A") { 1 }
+        await c.load(key: "B") { throw GoogleAPIError.notFound("b") }
+        guard case .failed(.notFound("b")) = c.state else { Issue.record("expected failed, got \(c.state)"); return }
+        #expect(c.lastValue == nil)
+        #expect(c.refreshError == nil)
+    }
+
+    @Test func nextSuccessClearsRefreshError() async {
+        let c = LoadCoordinator<String, Int>()
+        await c.load(key: "A") { 1 }
+        await c.load(key: "A") { throw GoogleAPIError.network("offline") }
+        await c.load(key: "A") { 2 }
+        guard case .loaded(2) = c.state else { Issue.record("expected 2, got \(c.state)"); return }
+        #expect(c.refreshError == nil)
+    }
+
+    @Test func keyChangeClearsRefreshError() async {
+        let c = LoadCoordinator<String, Int>()
+        await c.load(key: "A") { 1 }
+        await c.load(key: "A") { throw GoogleAPIError.network("offline") }
+        let gate = Gate()
+        let next = Task { await c.load(key: "B") { await gate.wait(); return 2 } }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(c.refreshError == nil)
+        #expect(c.lastValue == nil)
+        await gate.open()
+        await next.value
+    }
+
+    @Test func failureWithoutValueOnSameKeyGoesToFailed() async {
+        let c = LoadCoordinator<String, Int>()
+        await c.load(key: "A") { throw GoogleAPIError.network("first") }
+        await c.load(key: "A") { throw GoogleAPIError.network("second") }
+        guard case .failed(.network("second")) = c.state else { Issue.record("expected failed, got \(c.state)"); return }
+        #expect(c.refreshError == nil)
+    }
+
     @Test func resetReturnsToIdleAndDropsInFlightResult() async {
         let c = LoadCoordinator<String, Int>()
         let gate = Gate()
@@ -111,6 +159,7 @@ import Testing
         await pending.value
         guard case .idle = c.state else { Issue.record("expected idle, got \(c.state)"); return }
         #expect(c.key == nil)
+        #expect(c.refreshError == nil)
     }
 }
 
