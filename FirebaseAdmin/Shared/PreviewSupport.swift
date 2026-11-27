@@ -82,14 +82,6 @@ private struct PreviewAuthenticator: WebAuthenticating {
     func authenticate(url: URL, callbackScheme: String) async throws -> URL { throw AuthError.cancelled }
 }
 
-enum PreviewCrashlytics {
-    static func data(_ name: String) -> Data {
-        guard let url = Bundle.main.url(forResource: "preview_crashlytics_\(name)", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return Data("{}".utf8) }
-        return data
-    }
-}
-
 /// Answers Firebase Management API calls from `PreviewData`.
 private struct PreviewTransport: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -126,8 +118,8 @@ private struct PreviewTransport: HTTPTransport {
             let name = path.hasSuffix("/events") ? "events" : path.contains("/issues/") ? "issue"
                 : path.hasSuffix("/topVersions") ? "topVersions" : path.hasSuffix("/topOperatingSystems") ? "topOperatingSystems"
                 : path.hasSuffix("/topIssues") ? "topIssues" : "topDevices"
-            // Sanitized live Crashlytics responses, bundled for Debug builds only.
-            let data = PreviewCrashlytics.data(name)
+            // Sanitized live Crashlytics responses (compiled into Debug builds only).
+            let data = Data(PreviewCrashlyticsData.body(name).utf8)
             return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         } else if path.hasSuffix(":runReport") {
             body = Self.runReport(request.httpBody)

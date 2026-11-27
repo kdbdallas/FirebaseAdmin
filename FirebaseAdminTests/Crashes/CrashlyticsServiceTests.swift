@@ -55,6 +55,24 @@ private final class ReportRoutingTransport: HTTPTransport, @unchecked Sendable {
         #expect(issues[0].sampleEvent?.contains("/events/") == true)
     }
 
+    @Test func crashFreeUsersIsAppWideAndUnscaled() throws {
+        #expect(try CrashlyticsService.parseCrashFreeUsers(Fixture.data("live_crashlytics_topIssues")) == 50)
+        let empty = Data(#"{"name":"n","displayName":"d","usage":"u"}"#.utf8)
+        #expect(try CrashlyticsService.parseCrashFreeUsers(empty) == nil)
+    }
+
+    @Test func issueVersionsRequestCarriesIssueFilter() async throws {
+        let transport = StubTransport([.response(status: 200, body: Fixture.data("live_crashlytics_topVersions"))])
+        let client = GoogleAPIClient(transport: transport, tokens: FakeTokenProvider())
+        let versions = try await CrashlyticsService(client: client)
+            .issueVersions(projectNumber: "123", appID: "1:123:ios:abc", issueID: "iss1", range: .last7, now: now)
+        #expect(versions == [NamedCount(name: "1.0 (42)", count: 1)])
+        let c = URLComponents(url: try #require(transport.requests.first?.url), resolvingAgainstBaseURL: false)!
+        #expect(c.path == "/v1alpha/projects/123/apps/1:123:ios:abc/reports/topVersions")
+        #expect(c.queryItems?.first { $0.name == "filter.issue.id" }?.value == "iss1")
+        #expect(c.queryItems?.first { $0.name == "filter.interval.start_time" }?.value == "2026-11-20T12:05:00Z")
+    }
+
     @Test func emptyReportIsNotAnError() throws {
         let data = Data(#"{"name":"projects/123/apps/a/reports/topIssues","displayName":"Top Issues","usage":"x"}"#.utf8)
         #expect(try CrashlyticsService.parseIssues(data).isEmpty)

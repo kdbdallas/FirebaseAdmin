@@ -63,6 +63,14 @@ struct CrashesContent<Detail: View>: View {
             if let refreshError {
                 RefreshErrorBanner(error: refreshError, retry: retry).listRowInsets(EdgeInsets())
             }
+            if let crashFree = summary.crashFreeUsers {
+                Section {
+                    LabeledContent("Crash-free users") {
+                        Text("\((crashFree / 100).formatted(.percent.precision(.fractionLength(0...2))))")
+                            .monospacedDigit().fontWeight(.semibold)
+                    }
+                }
+            }
             if !summary.versions.isEmpty || !summary.devices.isEmpty {
                 Section {
                     BreakdownStrip(title: "Top versions", items: summary.versions)
@@ -172,7 +180,8 @@ extension CrashSummary {
                        errorType: .nonFatal, eventsCount: 31, impactedUsers: 20, firstSeenVersion: "4.2.0", lastSeenVersion: "4.2.0"),
         ],
         versions: [NamedCount(name: "4.2.0 (42)", count: 120), NamedCount(name: "4.1.0 (40)", count: 35)],
-        devices: [NamedCount(name: "iPhone 15 Pro", count: 80), NamedCount(name: "iPad Pro", count: 40)])
+        devices: [NamedCount(name: "iPhone 15 Pro", count: 80), NamedCount(name: "iPad Pro", count: 40)],
+        crashFreeUsers: 99.2)
 }
 
 #Preview("Crashes") {

@@ -1,3 +1,196 @@
+#if DEBUG
+import Foundation
+
+/// Sanitized live Crashlytics responses for `-PreviewData`; compiled into Debug builds only.
+enum PreviewCrashlyticsData {
+    static let topIssues = #"""
+{
+  "groups": [
+    {
+      "metrics": [
+        {
+          "startTime": "2026-11-20T00:00:00Z",
+          "endTime": "2026-11-27T23:59:59Z",
+          "eventsCount": "1",
+          "impactedUsersCount": "1",
+          "sessionsCount": "1",
+          "impactedSessionsCount": "1",
+          "totalUsersCount": "2",
+          "totalSessionsCount": "12",
+          "crashFreeUsersPercentage": 50,
+          "crashFreeSessionsPercentage": 91.66667
+        }
+      ],
+      "issue": {
+        "id": "0000000000000000000000000000a001",
+        "title": "[Demo] SettingsView.swift - closure #1 in closure #1 in SettingsView.body.getter",
+        "subtitle": "EXC_BREAKPOINT",
+        "errorType": "FATAL",
+        "sampleEvent": "projects/123/apps/1:123:ios:abc123def456/events/00000000000000000000000000000001_1",
+        "uri": "https://console.firebase.google.com/v1/appid/project/demo-project/crashlytics/app/1:123:ios:abc123def456/issues/0000000000000000000000000000a001?&time=1795132800000:1795823999000",
+        "firstSeenVersion": "1.0",
+        "lastSeenVersion": "1.0",
+        "signals": [
+          {
+            "signal": "SIGNAL_FRESH",
+            "description": "This issue first appeared today."
+          }
+        ],
+        "state": "OPEN",
+        "name": "projects/123/apps/1:123:ios:abc123def456/issues/0000000000000000000000000000a001"
+      }
+    }
+  ],
+  "name": "projects/123/apps/1:123:ios:abc123def456/reports/topIssues",
+  "displayName": "Top Issues",
+  "usage": "Returns aggregate metrics, grouped by issue. Issue groups are sorted by event count, in descending order. For mobile apps, totalUsersCount and totalSessionsCount represent the total distinct active users and sessions across the entire app for the filtered interval, rather than per issue. These totals are computed only from Crashlytics SDKs that support crash-free metrics (excluding Google Analytics), and are only populated for issues with events that occurred in sessions starting within the interval. For web apps, crashFreeUsersPercentage and crashFreeSessionsPercentage are not populated."
+}
+"""#
+
+    static let topVersions = #"""
+{
+  "groups": [
+    {
+      "metrics": [
+        {
+          "startTime": "2026-11-20T16:11:41Z",
+          "endTime": "2026-11-27T16:11:41Z",
+          "eventsCount": "1",
+          "impactedUsersCount": "1",
+          "sessionsCount": "1",
+          "impactedSessionsCount": "1",
+          "totalUsersCount": "1",
+          "totalSessionsCount": "6",
+          "crashFreeSessionsPercentage": 83.33333
+        }
+      ],
+      "version": {
+        "displayVersion": "1.0",
+        "buildVersion": "42",
+        "displayName": "1.0 (42)"
+      }
+    }
+  ],
+  "name": "projects/123/apps/1:123:ios:abc123def456/reports/topVersions",
+  "displayName": "Top Versions",
+  "usage": "Returns aggregate metrics, grouped by app version. Versions are sorted by event count, in descending order. For mobile apps, totalUsersCount and totalSessionsCount represent the total distinct active users and sessions for each app version, computed from Crashlytics SDKs that support crash-free metrics. For web apps, filtering by custom keys via filterExpression is supported, and crashFreeUsersPercentage and crashFreeSessionsPercentage are not populated."
+}
+"""#
+
+    static let topOperatingSystems = #"""
+{
+  "groups": [
+    {
+      "metrics": [
+        {
+          "startTime": "2026-11-20T16:11:41Z",
+          "endTime": "2026-11-27T16:11:41Z",
+          "eventsCount": "1",
+          "impactedUsersCount": "1",
+          "sessionsCount": "1",
+          "impactedSessionsCount": "1",
+          "totalUsersCount": "2",
+          "totalSessionsCount": "12",
+          "crashFreeUsersPercentage": 50,
+          "crashFreeSessionsPercentage": 91.66667
+        }
+      ],
+      "operatingSystem": {
+        "displayVersion": "26.6.2",
+        "os": "macOS",
+        "displayName": "macOS (26.6.2)"
+      }
+    }
+  ],
+  "name": "projects/123/apps/1:123:ios:abc123def456/reports/topOperatingSystems",
+  "displayName": "Top Operating Systems",
+  "usage": "Returns aggregate metrics, grouped by device operating systems and their versions. Operating systems are sorted by event count, in descending order. For mobile apps, totalUsersCount and totalSessionsCount represent the total distinct active users and sessions for each operating system version, computed from Crashlytics SDKs that support crash-free metrics. For web apps, filtering by custom keys via filterExpression is supported, and crashFreeUsersPercentage and crashFreeSessionsPercentage are not populated."
+}
+"""#
+
+    static let topDevices = #"""
+{
+  "groups": [
+    {
+      "metrics": [
+        {
+          "startTime": "2026-11-20T16:11:41Z",
+          "endTime": "2026-11-27T16:11:41Z",
+          "eventsCount": "1",
+          "impactedUsersCount": "1",
+          "sessionsCount": "1",
+          "impactedSessionsCount": "1",
+          "totalUsersCount": "2",
+          "totalSessionsCount": "12",
+          "crashFreeUsersPercentage": 50,
+          "crashFreeSessionsPercentage": 91.66667
+        }
+      ],
+      "subgroups": [
+        {
+          "metrics": [
+            {
+              "startTime": "2026-11-20T16:11:41Z",
+              "endTime": "2026-11-27T16:11:41Z",
+              "eventsCount": "1",
+              "impactedUsersCount": "1",
+              "sessionsCount": "1",
+              "impactedSessionsCount": "1",
+              "totalUsersCount": "2",
+              "totalSessionsCount": "12",
+              "crashFreeUsersPercentage": 50,
+              "crashFreeSessionsPercentage": 91.66667
+            }
+          ],
+          "device": {
+            "manufacturer": "Apple",
+            "model": "Mac14,2",
+            "displayName": "Apple (Mac14,2)",
+            "marketingName": "MacBook Air (M2, 2022)",
+            "companyName": "Apple"
+          }
+        }
+      ],
+      "operatingSystem": {
+        "deviceType": "CATEGORY_DESKTOP"
+      }
+    }
+  ],
+  "name": "projects/123/apps/1:123:ios:abc123def456/reports/topAppleDevices",
+  "displayName": "Top Apple Devices",
+  "usage": "Returns aggregate metrics, grouped by operating system and Apple device. Devices are sorted by event count, in descending order. totalUsersCount and totalSessionsCount represent the total distinct active users and sessions for each device, computed from Crashlytics SDKs that support crash-free metrics."
+}
+"""#
+
+    static let issue = #"""
+{
+  "id": "0000000000000000000000000000a001",
+  "title": "[Demo] SettingsView.swift - closure #1 in closure #1 in SettingsView.body.getter",
+  "subtitle": "EXC_BREAKPOINT",
+  "errorType": "FATAL",
+  "sampleEvent": "projects/123/apps/1:123:ios:abc123def456/events/00000000000000000000000000000001_1",
+  "uri": "https://console.firebase.google.com/v1/appid/project/demo-project/crashlytics/app/1:123:ios:abc123def456/issues/0000000000000000000000000000a001?&time=90d",
+  "firstSeenVersion": "1.0",
+  "lastSeenVersion": "1.0",
+  "signals": [
+    {
+      "signal": "SIGNAL_FRESH",
+      "description": "This issue first appeared today."
+    }
+  ],
+  "state": "OPEN",
+  "name": "projects/123/apps/1:123:ios:abc123def456/issues/0000000000000000000000000000a001",
+  "variants": [
+    {
+      "id": "0000000000000000000000000000b001",
+      "sampleEvent": "projects/123/apps/1:123:ios:abc123def456/events/00000000000000000000000000000001_1",
+      "uri": "https://console.firebase.google.com/v1/appid/project/demo-project/crashlytics/app/1:123:ios:abc123def456/issues/0000000000000000000000000000a001?&time=90d&subIssues=0000000000000000000000000000b001"
+    }
+  ]
+}
+"""#
+
+    static let events = #"""
 {
   "events": [
     {
@@ -284,3 +477,16 @@
     }
   ]
 }
+"""#
+    static func body(_ name: String) -> String {
+        switch name {
+        case "topIssues": topIssues
+        case "topVersions": topVersions
+        case "topOperatingSystems": topOperatingSystems
+        case "issue": issue
+        case "events": events
+        default: topDevices
+        }
+    }
+}
+#endif

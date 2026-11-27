@@ -22,9 +22,9 @@ struct CrashlyticsService: Sendable {
     }
 
     static func reportURL(projectNumber: String, appID: String, report: CrashReport,
-                          range: DateRangeOption, now: Date, pageSize: Int = 25) -> URL {
+                          range: DateRangeOption, now: Date, pageSize: Int = 25, issueID: String? = nil) -> URL {
         URL(string: "\(base)/projects/\(projectNumber)/apps/\(appID)/reports/\(report.rawValue)?"
-            + query(range: range, now: now, pageSize: pageSize))!
+            + query(range: range, now: now, pageSize: pageSize, extra: issueID.map { ["filter.issue.id=\($0)"] } ?? []))!
     }
 
     static func eventsURL(projectNumber: String, appID: String, issueID: String,
@@ -50,16 +50,33 @@ struct CrashlyticsService: Sendable {
 
     func summary(projectNumber: String, app: ProjectApp, range: DateRangeOption, now: Date = .now) async throws -> CrashSummary {
         let deviceReport = Self.deviceReport(for: app.platform)
-        async let issues = topIssues(projectNumber: projectNumber, appID: app.id, range: range, now: now)
+        async let issues = topIssuesReport(projectNumber: projectNumber, appID: app.id, range: range, now: now)
         // The strip is supplementary: a failed breakdown must not hide the issue list.
         async let versions = try? breakdown(.topVersions, projectNumber: projectNumber, appID: app.id, range: range, now: now)
         async let devices = try? breakdown(deviceReport, projectNumber: projectNumber, appID: app.id, range: range, now: now)
-        return try await CrashSummary(issues: issues, versions: versions ?? [], devices: devices ?? [])
+        let report = try await issues
+        return await CrashSummary(issues: report.issues, versions: versions ?? [], devices: devices ?? [],
+                                  crashFreeUsers: report.crashFreeUsers)
+    }
+
+    struct TopIssuesReport: Sendable { var issues: [CrashIssue]; var crashFreeUsers: Double? }
+
+    func topIssuesReport(projectNumber: String, appID: String, range: DateRangeOption, now: Date = .now) async throws -> TopIssuesReport {
+        let url = Self.reportURL(projectNumber: projectNumber, appID: appID, report: .topIssues, range: range, now: now)
+        let data = try await fetch(url)
+        return TopIssuesReport(issues: try Self.parseIssues(data), crashFreeUsers: try Self.parseCrashFreeUsers(data))
     }
 
     func topIssues(projectNumber: String, appID: String, range: DateRangeOption, now: Date = .now) async throws -> [CrashIssue] {
-        let url = Self.reportURL(projectNumber: projectNumber, appID: appID, report: .topIssues, range: range, now: now)
-        return try Self.parseIssues(try await fetch(url))
+        try await topIssuesReport(projectNumber: projectNumber, appID: appID, range: range, now: now).issues
+    }
+
+    /// Versions the issue was seen in, from `topVersions` filtered to the issue.
+    func issueVersions(projectNumber: String, appID: String, issueID: String,
+                       range: DateRangeOption, now: Date = .now) async throws -> [NamedCount] {
+        let url = Self.reportURL(projectNumber: projectNumber, appID: appID, report: .topVersions, range: range,
+                                 now: now, pageSize: 5, issueID: issueID)
+        return try Self.parseBreakdown(try await fetch(url))
     }
 
     func breakdown(_ report: CrashReport, projectNumber: String, appID: String,
@@ -103,6 +120,7 @@ struct CrashlyticsService: Sendable {
     }
 
     struct Metrics: Decodable, Sendable {
+        var crashFreeUsersPercentage: Double?
         var eventsCount: Count?
         var impactedUsersCount: Count?
     }
@@ -192,6 +210,11 @@ struct CrashlyticsService: Sendable {
             let metrics = group.metrics?.first
             return map(dto, events: metrics?.eventsCount?.value ?? 0, users: metrics?.impactedUsersCount?.value ?? 0)
         } ?? []
+    }
+
+    /// App-wide crash-free users for the interval (already 0 to 100), from the first group's metrics; nil when absent.
+    static func parseCrashFreeUsers(_ data: Data) throws -> Double? {
+        try decode(Report.self, data).groups?.first?.metrics?.first?.crashFreeUsersPercentage
     }
 
     /// An issue resource has no metrics, so its counts are 0; combine it with the list row for numbers.

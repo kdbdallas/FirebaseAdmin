@@ -64,7 +64,9 @@ struct DiagnosticsRunner: Sendable {
         ] {
             checks.append(await check(id, title) {
                 guard let app = apps.first else { throw Failure(message: "No apps in this project") }
-                let url = URL(string: "https://firebasecrashlytics.googleapis.com/v1alpha/projects/\(project.number)/apps/\(app.id)/reports/topIssues?page_size=1")!
+                guard let url = URL(string: "https://firebasecrashlytics.googleapis.com/v1alpha/projects/\(project.number)/apps/\(app.id)/reports/topIssues?page_size=1") else {
+                    throw Failure(message: "Invalid Crashlytics URL for app \(app.id)")
+                }
                 let data = try await crashClient.data(APIRequest(api: .crashlytics, url: url, targetProjectID: projectID))
                 var summary = "topIssues OK" + Self.keysSummary(data) + save(id, data)
                 if id == "crashlytics-default" {
@@ -118,8 +120,10 @@ struct DiagnosticsRunner: Sendable {
         /// Returns true when the request succeeded.
         func fetch(_ label: String, _ file: String, _ url: String, _ summary: inout String) async -> Bool {
             do {
+                // Resource names come from the server; never trap on a malformed one.
+                guard let parsed = URL(string: url) else { throw Failure(message: "Invalid URL: \(url)") }
                 let data = try await client.data(APIRequest(
-                    api: .crashlytics, url: URL(string: url)!, targetProjectID: project.id))
+                    api: .crashlytics, url: parsed, targetProjectID: project.id))
                 summary += "; \(label) OK" + save(file, data)
                 return true
             } catch {

@@ -13,7 +13,7 @@ struct IssueDetailView: View {
     private var detailKey: IssueDetailKey { IssueDetailKey(key: key, issueID: issue.id) }
 
     var body: some View {
-        IssueDetailContent(issue: issue, eventState: loader.event.state, refreshError: loader.event.refreshError) {
+        IssueDetailContent(issue: issue, eventState: loader.detail.state, refreshError: loader.detail.refreshError) {
             Task { await load() }
         }
         .task(id: detailKey) { await load() }
@@ -30,7 +30,7 @@ struct IssueDetailView: View {
 /// Pure presentation (also used by previews).
 struct IssueDetailContent: View {
     let issue: CrashIssue
-    let eventState: LoadState<CrashEvent?>
+    let eventState: LoadState<IssueDetail>
     var refreshError: GoogleAPIError?
     var retry: () -> Void = {}
 
@@ -49,6 +49,13 @@ struct IssueDetailContent: View {
                 LabeledContent("Impacted users", value: issue.impactedUsers.formatted())
                 if let span = issue.versionSpan { LabeledContent("Versions", value: span) }
             }
+            if case let .loaded(detail) = eventState, !detail.versions.isEmpty {
+                Section("Affected versions") {
+                    ForEach(detail.versions) { item in
+                        LabeledContent(item.name, value: "\(item.count.formatted()) \(item.count == 1 ? "event" : "events")")
+                    }
+                }
+            }
             Section("Latest event") { eventContent }
         }
         .navigationTitle("Issue")
@@ -63,8 +70,8 @@ struct IssueDetailContent: View {
             Label(ErrorPresentation(error, accountEmail: "this account").title, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.secondary)
             Button("Retry", action: retry)
-        case let .loaded(event):
-            if let event {
+        case let .loaded(detail):
+            if let event = detail.event {
                 if let time = event.eventTime { LabeledContent("Time", value: time.formatted(date: .abbreviated, time: .shortened)) }
                 if let version = event.appVersion { LabeledContent("App version", value: version) }
                 if let device = event.device { LabeledContent("Device", value: device) }
@@ -108,8 +115,9 @@ private struct StackTraceView: View {
     NavigationStack {
         IssueDetailContent(
             issue: CrashSummary.sample.issues[0],
-            eventState: .loaded(CrashEvent(eventTime: .now, appVersion: "4.2.0 (42)", device: "iPhone 15 Pro", osVersion: "iOS (18.1)",
-                                           stackTrace: "Crashed: com.apple.main-thread\nclosure #1 — SettingsView.swift:17\nButtonAction.callAsFunction — SwiftUI")))
+            eventState: .loaded(IssueDetail(event: CrashEvent(eventTime: .now, appVersion: "4.2.0 (42)", device: "iPhone 15 Pro", osVersion: "iOS (18.1)",
+                                           stackTrace: "Crashed: com.apple.main-thread\nclosure #1 — SettingsView.swift:17\nButtonAction.callAsFunction — SwiftUI"),
+                                          versions: [NamedCount(name: "4.2.0 (42)", count: 100), NamedCount(name: "4.1.0 (40)", count: 24)])))
     }
     .environment(PreviewData.services())
 }

@@ -34,6 +34,14 @@ struct CrashSummary: Sendable, Equatable {
     var issues: [CrashIssue]
     var versions: [NamedCount]
     var devices: [NamedCount]
+    /// App-wide crash-free users percentage (0 to 100), when Crashlytics reports it.
+    var crashFreeUsers: Double? = nil
+}
+
+/// The latest event and per-issue version breakdown shown in the issue detail.
+struct IssueDetail: Sendable, Equatable {
+    var event: CrashEvent?
+    var versions: [NamedCount]
 }
 
 extension CrashIssue.ErrorType {

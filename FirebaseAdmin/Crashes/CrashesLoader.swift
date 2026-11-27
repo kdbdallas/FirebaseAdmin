@@ -26,16 +26,20 @@ final class CrashesLoader {
     }
 }
 
-/// The latest event for one issue (the stack trace); a missing event is not an error.
+/// The latest event and version breakdown for one issue; a missing event is not an error.
 @MainActor @Observable
 final class IssueDetailLoader {
-    let event = LoadCoordinator<IssueDetailKey, CrashEvent?>()
+    let detail = LoadCoordinator<IssueDetailKey, IssueDetail>()
 
     func load(client: GoogleAPIClient, key: IssueDetailKey, projectNumber: String, appID: String, sampleEvent: String?) async {
         let service = CrashlyticsService(client: client)
-        await event.load(key: key) {
-            try await service.latestEvent(projectNumber: projectNumber, appID: appID, issueID: key.issueID,
-                                          sampleEvent: sampleEvent, range: key.key.range)
+        await detail.load(key: key) {
+            async let versions = try? service.issueVersions(projectNumber: projectNumber, appID: appID,
+                                                            issueID: key.issueID, range: key.key.range)
+            let event = try await service.latestEvent(projectNumber: projectNumber, appID: appID, issueID: key.issueID,
+                                                      sampleEvent: sampleEvent, range: key.key.range)
+            // Best-effort: a failed breakdown leaves the rest of the detail intact.
+            return await IssueDetail(event: event, versions: versions ?? [])
         }
     }
 }
