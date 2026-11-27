@@ -86,10 +86,16 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
 
     private func load(_ loader: PerformanceLoader, _ transport: PerformanceTransport, _ ctx: ModelContext,
                       key: PerformanceKey? = nil, policy: CostPolicy = .init(),
-                      cache: PerformanceReportCache? = nil, refresh: Bool = true) async {
+                      cache: PerformanceReportCache? = nil, billing: BillingCache? = nil,
+                      refresh: Bool = true) async {
         let client = GoogleAPIClient(transport: transport, tokens: FakeTokenProvider())
         await loader.load(client: client, context: ctx, key: key ?? self.key, app: app, policy: policy,
-                          cache: cache, refresh: refresh)
+                          cache: cache, billingCache: billing, refresh: refresh)
+    }
+
+    private final class BillingBox: @unchecked Sendable { @MainActor var values: [String: BillingStatus] = [:] }
+    private func billingCache(_ box: BillingBox) -> BillingCache {
+        BillingCache(read: { box.values[$0] }, write: { box.values[$0] = $1 })
     }
 
     /// Waits (bounded) until `condition` holds.
@@ -394,5 +400,37 @@ private final class PerformanceTransport: HTTPTransport, @unchecked Sendable {
         #expect(cache.entry(for: key) == nil)
         await loader.confirm(expected: try #require(loader.coordinator.key))
         #expect(cache.entry(for: key)?.report.appStart.count == 2)
+    }
+
+    // MARK: - Billing cache
+
+    @Test func billingStatusIsCachedAndReadBeforeFetching() async throws {
+        let ctx = try inMemoryContext()
+        let box = BillingBox()
+        let transport = PerformanceTransport()
+        await load(PerformanceLoader(), transport, ctx, billing: billingCache(box))
+        #expect(box.values["p"] == .billed(accountID: "01AB23-CDEF45-678901"))
+        let lookups = transport.requests.filter { $0.url?.host() == "cloudbilling.googleapis.com" }.count
+        #expect(lookups == 1)
+
+        await load(PerformanceLoader(), transport, ctx, billing: billingCache(box))
+        #expect(transport.requests.filter { $0.url?.host() == "cloudbilling.googleapis.com" }.count == 1)
+    }
+
+    @Test func cachedBillingDecidesTheLedgerKey() async throws {
+        let ctx = try inMemoryContext()
+        let box = BillingBox()
+        box.values["p"] = .noBilling
+        await load(PerformanceLoader(), PerformanceTransport(), ctx, billing: billingCache(box))
+        #expect(try entries(ctx).allSatisfy { $0.ledgerKey == "sandbox:p" })
+    }
+
+    @Test func unknownBillingIsNotReusedFromTheCache() async throws {
+        let ctx = try inMemoryContext()
+        let box = BillingBox()
+        box.values["p"] = .unknown
+        let transport = PerformanceTransport()
+        await load(PerformanceLoader(), transport, ctx, billing: billingCache(box))
+        #expect(box.values["p"] == .billed(accountID: "01AB23-CDEF45-678901"))
     }
 }

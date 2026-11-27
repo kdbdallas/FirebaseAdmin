@@ -41,7 +41,10 @@ struct PerformanceView: View {
 
     private func load(app: ProjectApp, key: PerformanceKey, refresh: Bool) async {
         await loader.load(client: client, context: context, key: key, app: app, policy: UsageSettings().policy,
-                          cache: services.performanceReports, refresh: refresh)
+                          cache: services.performanceReports,
+                          billingCache: BillingCache(read: { [services] in services.billingByProject[$0] },
+                                                     write: { [services] in services.billingByProject[$0] = $1 }),
+                          refresh: refresh)
     }
 }
 
@@ -67,7 +70,7 @@ struct PerformancePhaseView: View {
             }
             .sheet(isPresented: $showUsage) {
                 NavigationStack {
-                    UsagePlaceholderView()
+                    UsageView(diagnosticsProject: project)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) { Button("Done") { showUsage = false } }
                         }

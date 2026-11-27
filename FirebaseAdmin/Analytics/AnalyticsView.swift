@@ -84,7 +84,8 @@ struct AnalyticsView: View {
 
     private func loadOverview() async {
         guard let key = overviewKey else { return }
-        await loader.loadOverview(client: services.client(for: accountID), key: key, projectID: project.id)
+        await loader.loadOverview(client: services.client(for: accountID), key: key, projectID: project.id,
+                                  projectName: project.displayName, quotaBoard: services.quotaBoard)
     }
 }
 

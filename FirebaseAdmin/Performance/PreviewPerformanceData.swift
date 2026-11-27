@@ -20,9 +20,11 @@ enum PreviewPerformanceData {
         let tib = CostPolicy().freeTierBytes
         return [
             UsageEntry(ledgerKey: "sandbox:northwind-notification-token", monthKey: month,
-                       bytesBilled: Int64(Double(tib) * 0.82), projectID: "northwind-notification-token", date: now),
+                       bytesBilled: Int64(Double(tib) * 0.85), projectID: "northwind-notification-token", date: now),
             UsageEntry(ledgerKey: "billingAccounts/\(nearLimitAccount)", monthKey: month,
                        bytesBilled: tib - gib, projectID: "acme-shop-prod", date: now),
+            UsageEntry(ledgerKey: "billingAccounts/09ZZ99-OVER00-000000", monthKey: month,
+                       bytesBilled: tib + tib * 2 / 5, projectID: "field-notes-1a2b3", date: now),
         ]
     }
 

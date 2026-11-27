@@ -28,6 +28,12 @@ final class PerformanceReportCache {
     func store(_ entry: Entry, for key: PerformanceKey) { entries[key] = entry }
 }
 
+/// Reads and writes the session's billing status per project (`AppServices.billingByProject`).
+struct BillingCache {
+    let read: @MainActor (String) -> BillingStatus?
+    let write: @MainActor (String, BillingStatus) -> Void
+}
+
 /// State of the Performance section for one account, project, app and range.
 ///
 /// Flow: list tables → find this app's table → partition column → dry-run all four queries →
@@ -96,6 +102,7 @@ final class PerformanceLoader {
     @ObservationIgnored private var client: GoogleAPIClient?
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var cache: PerformanceReportCache?
+    @ObservationIgnored private var billingCache: BillingCache?
     @ObservationIgnored private let now: @Sendable () -> Date
 
     private static let logger = Logger(subsystem: "FirebaseAdmin", category: "Performance")
@@ -132,8 +139,10 @@ final class PerformanceLoader {
     /// any query unless `refresh` is set (pull-to-refresh, Retry), which always goes through the
     /// size checks and cost guard again.
     func load(client: GoogleAPIClient, context: ModelContext, key: PerformanceKey, app: ProjectApp,
-              policy: CostPolicy, cache: PerformanceReportCache? = nil, refresh: Bool = true) async {
+              policy: CostPolicy, cache: PerformanceReportCache? = nil, billingCache: BillingCache? = nil,
+              refresh: Bool = true) async {
         self.client = client
+        self.billingCache = billingCache
         self.context = context
         self.cache = cache
         declinedKey = nil
@@ -206,9 +215,15 @@ final class PerformanceLoader {
             return estimates
         }
 
-        let billing = await BillingService(client: client).status(projectID: projectID)
-        // `status` reports a cancelled lookup as `.unknown`; never act on (or record under) that.
-        try Task.checkCancellation()
+        let billing: BillingStatus
+        if let cached = billingCache?.read(projectID), cached != .unknown {
+            billing = cached
+        } else {
+            billing = await BillingService(client: client).status(projectID: projectID)
+            // `status` reports a cancelled lookup as `.unknown`; never act on, cache or record under that.
+            try Task.checkCancellation()
+            if !Task.isCancelled { billingCache?.write(projectID, billing) }
+        }
         let plan = Plan(key: key, billing: billing, ledgerKey: billing.ledgerKey(projectID: projectID),
                         queries: zip(queries, estimates).map { PlannedQuery(kind: $0.0, sql: $0.1, estimate: $1) },
                         policy: policy)

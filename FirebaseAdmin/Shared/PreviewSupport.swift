@@ -40,7 +40,17 @@ enum PreviewData {
                                         config: OAuthConfig(clientID: "preview.apps.googleusercontent.com"),
                                         defaults: defaults)
         if signedIn { accountStore.markNeedsSignIn(accounts[1].id) }
-        return AppServices(accounts: accountStore, transport: PreviewTransport(), defaults: defaults)
+        let services = AppServices(accounts: accountStore, transport: PreviewTransport(), defaults: defaults)
+        services.billingByProject = [
+            projects[0].id: .noBilling,
+            projects[2].id: .billed(accountID: "01AB23-CDEF45-678901"),
+            projects[4].id: .billed(accountID: "09ZZ99-OVER00-000000"),
+        ]
+        services.quotaBoard.update(propertyID: "111", projectName: projects[2].displayName, quota: PropertyQuota(
+            tokensPerDay: .init(consumed: 40_000, remaining: 160_000), tokensPerHour: .init(consumed: 1_000, remaining: 11_000)))
+        services.quotaBoard.update(propertyID: "222", projectName: projects[0].displayName, quota: PropertyQuota(
+            tokensPerDay: .init(consumed: 170_000, remaining: 30_000), tokensPerHour: .init(consumed: 2_000, remaining: 10_000)))
+        return services
     }
 
     /// In-memory store with one favorite and one recent project for the first account, plus

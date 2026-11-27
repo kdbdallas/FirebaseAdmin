@@ -19,7 +19,7 @@ struct DiagnosticsView: View {
                 }
                 .disabled(isRunning || services.accounts.activeAccountID == nil)
             } footer: {
-                Text("Checks \(project.id). Raw responses are saved under Documents/diagnostics.")
+                Text("Checks \(project.id). Raw responses are saved under Documents/diagnostics/\(project.id).")
             }
             if !checks.isEmpty {
                 Section("Results") {

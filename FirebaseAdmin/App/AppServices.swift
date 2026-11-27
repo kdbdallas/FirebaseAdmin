@@ -10,6 +10,10 @@ final class AppServices {
     /// Performance reports loaded this session (in memory only), so revisiting the section
     /// doesn't re-run billed BigQuery queries.
     let performanceReports = PerformanceReportCache()
+    /// Latest Analytics quota per property, shown on the Usage screen.
+    let quotaBoard = QuotaBoard()
+    /// Billing status of projects looked up this session (in memory only, never a cancelled lookup).
+    var billingByProject: [String: BillingStatus] = [:]
 
     @ObservationIgnored private let transport: any HTTPTransport
 

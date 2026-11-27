@@ -48,12 +48,23 @@ private func makeRunner(_ transport: RoutingTransport) -> (DiagnosticsRunner, UR
             GoogleAPIClient(transport: transport, tokens: FakeTokenProvider(), quotaModes: modes)
         },
         outputDirectory: dir)
-    return (runner, dir)
+    return (runner, dir.appendingPathComponent(project.id))
 }
 
 private let project = FirebaseProject(id: "demo-notification-token", number: "123", displayName: "Demo")
 
 @Suite struct DiagnosticsRunnerTests {
+    @Test func savesUnderPerProjectDirectory() async throws {
+        let (runner, dir) = makeRunner(RoutingTransport(okRoutes))
+        let other = FirebaseProject(id: "other-project", number: "456", displayName: "Other")
+        _ = await runner.run(project: project)
+        _ = await runner.run(project: other)
+        let root = dir.deletingLastPathComponent()
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("demo-notification-token/fcm.json").path))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("other-project/fcm.json").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("fcm.json").path))
+    }
+
     @Test func allEndpointsPass() async throws {
         let transport = RoutingTransport(okRoutes)
         let (runner, dir) = makeRunner(transport)

@@ -24,7 +24,12 @@ struct ProjectListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \FavoriteProject.createdAt) private var favoriteRows: [FavoriteProject]
     @Query(sort: \RecentProject.lastOpened, order: .reverse) private var recentRows: [RecentProject]
+    #if DEBUG
+    /// `-ShowUsage` (Debug only) opens the Usage sheet at launch, for screenshots.
+    @State private var showUsage = ProcessInfo.processInfo.arguments.contains("-ShowUsage")
+    #else
     @State private var showUsage = false
+    #endif
     @State private var addError: String?
 
     static let recentLimit = 10
@@ -66,7 +71,7 @@ struct ProjectListView: View {
         }
         .sheet(isPresented: $showUsage) {
             NavigationStack {
-                UsagePlaceholderView()
+                UsageView(diagnosticsProject: selectedProject)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { showUsage = false }
@@ -215,21 +220,18 @@ struct ProjectListView: View {
         do { try context.save() } catch { Self.logger.error("Saving favorites failed: \(error)") }
     }
 
+    /// The project selected in the sidebar, if it is in the loaded list (Diagnostics needs one).
+    private var selectedProject: FirebaseProject? {
+        guard let id = selection?.projectID, isCurrent else { return nil }
+        guard case let .loaded(all) = model.projects else { return nil }
+        return all.first { $0.id == id }
+    }
+
     private func load() async {
         await model.load(services: services)
     }
 
     private static let logger = Logger(subsystem: "FirebaseAdmin", category: "ProjectList")
-}
-
-/// Destination of the gauge button until the Usage screen lands (Task 13).
-struct UsagePlaceholderView: View {
-    var body: some View {
-        ContentUnavailableView("Usage", systemImage: "gauge.with.needle",
-                               description: Text("This app's BigQuery and Analytics usage will appear here."))
-            .navigationTitle("Usage")
-            .navigationBarTitleDisplayMode(.inline)
-    }
 }
 
 #if DEBUG

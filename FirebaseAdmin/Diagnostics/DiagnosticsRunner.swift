@@ -16,12 +16,19 @@ struct DiagnosticCheck: Identifiable, Sendable {
 struct DiagnosticsRunner: Sendable {
     /// Builds a client for the active account; `overrides` are layered over the app's configured quota modes.
     let makeClient: @Sendable (_ overrides: [GoogleAPI: QuotaMode]) -> GoogleAPIClient
-    /// Raw response bodies are written here as `<checkID>.json`.
+    /// Raw response bodies are written to `<outputDirectory>/<projectID>/<checkID>.json`, so
+    /// running diagnostics for several projects never overwrites another project's files.
     let outputDirectory: URL
 
     private struct Failure: Error { let message: String }
 
     func run(project: FirebaseProject) async -> [DiagnosticCheck] {
+        let scoped = DiagnosticsRunner(makeClient: makeClient,
+                                       outputDirectory: outputDirectory.appendingPathComponent(project.id, isDirectory: true))
+        return await scoped.perform(project: project)
+    }
+
+    private func perform(project: FirebaseProject) async -> [DiagnosticCheck] {
         var checks: [DiagnosticCheck] = []
         let client = makeClient([:])
         let projectID = project.id
