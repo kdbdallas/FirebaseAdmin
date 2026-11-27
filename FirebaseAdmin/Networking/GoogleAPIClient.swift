@@ -51,6 +51,7 @@ struct GoogleAPIClient: Sendable {
             let (data, response) = try await transport.send(request)
             return (data, response.statusCode)
         } catch let error as URLError {
+            if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
             throw GoogleAPIError.network(error.localizedDescription)
         }
     }

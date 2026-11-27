@@ -99,6 +99,11 @@ import Testing
         await #expect(throws: GoogleAPIError.network(error.localizedDescription)) { try await client.data(req) }
     }
 
+    @Test func cancelledURLErrorIsCancellationError() async {
+        let (client, _, _) = make([.failure(URLError(.cancelled))])
+        await #expect(throws: CancellationError.self) { try await client.data(req) }
+    }
+
     @Test func decodeMapsBadJSONToDecodingError() async throws {
         struct Thing: Decodable, Equatable { let name: String }
         let (ok, _, _) = make([.response(status: 200, body: Data(#"{"name":"a"}"#.utf8))])
