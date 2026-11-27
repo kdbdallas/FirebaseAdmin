@@ -52,12 +52,12 @@
         "fields": [
           { "name": "response_code", "type": "INTEGER", "mode": "NULLABLE" },
           { "name": "response_mime_type", "type": "STRING", "mode": "NULLABLE" },
-          { "name": "http_method", "type": "STRING", "mode": "NULLABLE" },
+          { "name": "request_http_method", "type": "STRING", "mode": "NULLABLE" },
           { "name": "request_payload_bytes", "type": "INTEGER", "mode": "NULLABLE" },
           { "name": "response_payload_bytes", "type": "INTEGER", "mode": "NULLABLE" },
-          { "name": "client_start_time_us", "type": "INTEGER", "mode": "NULLABLE" },
-          { "name": "time_to_response_initiated_us", "type": "INTEGER", "mode": "NULLABLE" },
-          { "name": "time_to_response_completed_us", "type": "INTEGER", "mode": "NULLABLE" }
+          { "name": "request_completed_time_us", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "response_initiated_time_us", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "response_completed_time_us", "type": "INTEGER", "mode": "NULLABLE" }
         ]
       }
     ]

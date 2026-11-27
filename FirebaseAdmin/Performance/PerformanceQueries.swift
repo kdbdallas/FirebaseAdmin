@@ -41,13 +41,15 @@ enum PerformanceQueries {
 
     /// Network requests by URL pattern: top 25 by count.
     /// Columns: url_pattern, requests, p50_us, p90_us, success_rate (response code 200–399).
+    /// Latency is `network_info.response_completed_time_us`, which the export documents as
+    /// microseconds after `event_timestamp` (the request start) when the response completed.
     static func network(table: String, partitionColumn: String, days: Int) -> String {
         """
         SELECT
           event_name AS url_pattern,
           COUNT(*) AS requests,
-          APPROX_QUANTILES(network_info.time_to_response_completed_us, 100)[OFFSET(50)] AS p50_us,
-          APPROX_QUANTILES(network_info.time_to_response_completed_us, 100)[OFFSET(90)] AS p90_us,
+          APPROX_QUANTILES(network_info.response_completed_time_us, 100)[OFFSET(50)] AS p50_us,
+          APPROX_QUANTILES(network_info.response_completed_time_us, 100)[OFFSET(90)] AS p90_us,
           COUNTIF(network_info.response_code BETWEEN 200 AND 399) / COUNT(*) AS success_rate
         FROM \(source(table))
         WHERE \(range(partitionColumn, days))

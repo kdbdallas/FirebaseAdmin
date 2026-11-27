@@ -11,14 +11,14 @@ import Testing
     }
 
     @Test func tableName() {
-        #expect(PerformanceQueries.tableName(for: .init(id: "1:1:ios:a", displayName: "A", identifier: "com.example.app", platform: .ios)) == "com_port_app_IOS")
-        #expect(PerformanceQueries.tableName(for: .init(id: "1:1:android:a", displayName: "A", identifier: "com.example.app", platform: .android)) == "com_port_app_ANDROID")
+        #expect(PerformanceQueries.tableName(for: .init(id: "1:1:ios:a", displayName: "A", identifier: "com.example.app", platform: .ios)) == "com_example_app_IOS")
+        #expect(PerformanceQueries.tableName(for: .init(id: "1:1:android:a", displayName: "A", identifier: "com.example.app", platform: .android)) == "com_example_app_ANDROID")
     }
 
     @Test func matchingTableIgnoresCaseAndPunctuation() {
         let app = ProjectApp(id: "1:1:ios:a", displayName: "A", identifier: "com.example.my-app", platform: .ios)
-        #expect(PerformanceQueries.matchingTable(for: app, in: ["com_port_my_app_ANDROID", "COM_PORT_MY_APP_IOS"]) == "COM_PORT_MY_APP_IOS")
-        #expect(PerformanceQueries.matchingTable(for: app, in: ["com_port_other_IOS"]) == nil)
+        #expect(PerformanceQueries.matchingTable(for: app, in: ["com_example_my_app_ANDROID", "COM_EXAMPLE_MY_APP_IOS"]) == "COM_EXAMPLE_MY_APP_IOS")
+        #expect(PerformanceQueries.matchingTable(for: app, in: ["com_example_other_IOS"]) == nil)
     }
 
     @Test func everyQueryHasPartitionPredicate() {
@@ -51,7 +51,10 @@ import Testing
     @Test func networkIsTopPatternsWithSuccessRate() {
         let sql = PerformanceQueries.network(table: "t", partitionColumn: "_PARTITIONTIME", days: 7)
         #expect(sql.contains("event_type = 'NETWORK_REQUEST'"))
-        #expect(sql.contains("APPROX_QUANTILES(network_info.time_to_response_completed_us, 100)[OFFSET(90)]"))
+        // `response_completed_time_us` is microseconds after `event_timestamp` (the request start),
+        // so it is the request's latency as is.
+        #expect(sql.contains("APPROX_QUANTILES(network_info.response_completed_time_us, 100)[OFFSET(50)]"))
+        #expect(sql.contains("APPROX_QUANTILES(network_info.response_completed_time_us, 100)[OFFSET(90)]"))
         #expect(sql.contains("network_info.response_code BETWEEN 200 AND 399"))
         #expect(sql.contains("GROUP BY event_name"))
         #expect(sql.contains("LIMIT 25"))
@@ -70,6 +73,44 @@ import Testing
         #expect(sql.contains("event_type = 'DURATION_TRACE'"))
         #expect(sql.contains(#"event_name NOT LIKE '\\_%'"#))
         #expect(sql.contains("LIMIT 25"))
+    }
+
+    /// Field paths of the Performance Monitoring export table, as published at
+    /// https://firebase.google.com/docs/perf-mon/bigquery-export ("Detailed data schema").
+    static let documentedColumns: Set<String> = [
+        "event_timestamp", "app_display_version", "app_build_version", "os_version", "device_name",
+        "country", "carrier", "radio_type", "custom_attributes", "custom_attributes.key",
+        "custom_attributes.value", "event_type", "event_name", "parent_trace_name", "trace_info",
+        "trace_info.duration_us", "trace_info.screen_info", "trace_info.screen_info.slow_frame_ratio",
+        "trace_info.screen_info.frozen_frame_ratio", "trace_info.metric_info",
+        "trace_info.metric_info.metric_value", "network_info", "network_info.response_code",
+        "network_info.response_mime_type", "network_info.request_http_method",
+        "network_info.request_payload_bytes", "network_info.response_payload_bytes",
+        "network_info.request_completed_time_us", "network_info.response_initiated_time_us",
+        "network_info.response_completed_time_us",
+    ]
+
+    @Test func queriesUseOnlyDocumentedColumns() throws {
+        let nested = try Regex(#"\b(?:trace_info|network_info)(?:\.[a-z_]+)+"#)
+        for sql in all() {
+            let paths = sql.matches(of: nested).map { String(sql[$0.range]) }
+            #expect(!paths.isEmpty)
+            for path in paths {
+                #expect(Self.documentedColumns.contains(path), "\(path) is not in the documented export schema")
+            }
+        }
+    }
+
+    @Test func tableFixtureMatchesTheDocumentedSchema() throws {
+        let json = try #require(try JSONSerialization.jsonObject(with: Fixture.data("bq_table_meta")) as? [String: Any])
+        let schema = try #require(json["schema"] as? [String: Any])
+        func paths(_ fields: [[String: Any]], prefix: String = "") -> [String] {
+            fields.flatMap { field -> [String] in
+                let name = prefix + (field["name"] as? String ?? "")
+                return [name] + paths(field["fields"] as? [[String: Any]] ?? [], prefix: name + ".")
+            }
+        }
+        #expect(Set(paths(schema["fields"] as? [[String: Any]] ?? [])) == Self.documentedColumns)
     }
 
     @Test func identifiersAreQuoted() {
