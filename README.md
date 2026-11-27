@@ -1,0 +1,2 @@
+# FirebaseAdmin
+Firebase Admin tool
