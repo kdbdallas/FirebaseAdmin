@@ -131,4 +131,50 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
         let checks = await runner.run(project: project)
         #expect(checks.last?.outcome == .passed("Performance export not enabled"))
     }
+
+    @Test func billingFailureShowsReason() async {
+        let transport = RoutingTransport([
+            .init(contains: "billingInfo", status: 403,
+                  body: #"{"error":{"code":403,"message":"Billing denied","status":"PERMISSION_DENIED"}}"#),
+        ] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        guard case let .failed(message) = checks.first(where: { $0.id == "billing" })?.outcome else {
+            Issue.record("billing should fail"); return
+        }
+        #expect(message.contains("Billing denied"))
+    }
+
+    @Test func rawBodiesAreSavedExactly() async throws {
+        let body = #"{"billingEnabled":true,"billingAccountName":"billingAccounts/ABC","extra":  1}"#
+        let transport = RoutingTransport([.init(contains: "billingInfo", status: 200, body: body)] + okRoutes)
+        let (runner, dir) = makeRunner(transport)
+        _ = await runner.run(project: project)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("billing.json")) == Data(body.utf8))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("management-iosApps.json").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("management-androidApps.json").path))
+    }
+
+    @Test func bigQuery404WritesFile() async {
+        let transport = RoutingTransport([
+            .init(contains: "firebase_performance", status: 404, body: #"{"error":{"code":404,"message":"Not found: Dataset","status":"NOT_FOUND"}}"#),
+        ] + okRoutes)
+        let (runner, dir) = makeRunner(transport)
+        _ = await runner.run(project: project)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("bigquery.json").path))
+    }
+
+    @Test func saveFailureAppearsInSummary() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("blocker-\(UUID().uuidString)")
+        try Data("x".utf8).write(to: file)
+        let transport = RoutingTransport(okRoutes)
+        let runner = DiagnosticsRunner(
+            makeClient: { GoogleAPIClient(transport: transport, tokens: FakeTokenProvider(), quotaModes: $0) },
+            outputDirectory: file.appendingPathComponent("sub"))
+        let checks = await runner.run(project: project)
+        guard case let .passed(summary) = checks.first(where: { $0.id == "fcm" })?.outcome else {
+            Issue.record("fcm should pass"); return
+        }
+        #expect(summary.contains("save failed"))
+    }
 }

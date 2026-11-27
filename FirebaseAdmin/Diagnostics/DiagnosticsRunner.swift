@@ -28,10 +28,21 @@ struct DiagnosticsRunner: Sendable {
 
         var apps: [ProjectApp] = []
         checks.append(await check("management", "Firebase Management") {
-            apps = try await FirebaseManagementService(client: client).listApps(projectID: projectID)
-            let listing = apps.map { ["appId": $0.id, "identifier": $0.identifier, "platform": $0.platform.rawValue] }
-            save("management", try JSONSerialization.data(withJSONObject: listing, options: [.sortedKeys]))
-            return "\(apps.count) app(s)"
+            var note = ""
+            for platform in [AppPlatform.ios, .android] {
+                let path = platform == .ios ? "iosApps" : "androidApps"
+                let data = try await client.data(APIRequest(
+                    api: .firebaseManagement,
+                    url: URL(string: "https://firebase.googleapis.com/v1beta1/projects/\(projectID)/\(path)")!,
+                    targetProjectID: projectID))
+                note += save("management-\(path)", data)
+                apps += try Self.decodeApps(data, platform: platform)
+            }
+            apps.sort {
+                if $0.platform != $1.platform { return $0.platform == .ios }
+                return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+            }
+            return "\(apps.count) app(s)" + note
         })
 
         checks.append(await check("analytics", "Analytics Data") {
@@ -43,8 +54,7 @@ struct DiagnosticsRunner: Sendable {
                 api: .analyticsData, method: "POST",
                 url: URL(string: "https://analyticsdata.googleapis.com/v1beta/properties/\(link.propertyID):runReport")!,
                 body: body, targetProjectID: projectID))
-            save("analytics", data)
-            return "runReport OK for property \(link.propertyID)"
+            return "runReport OK for property \(link.propertyID)" + save("analytics", data)
         })
 
         let targetClient = makeClient([.crashlytics: .targetProject])
@@ -56,8 +66,7 @@ struct DiagnosticsRunner: Sendable {
                 guard let app = apps.first else { throw Failure(message: "No apps in this project") }
                 let url = URL(string: "https://firebasecrashlytics.googleapis.com/v1alpha/projects/\(project.number)/apps/\(app.id)/reports/topIssues?page_size=1")!
                 let data = try await crashClient.data(APIRequest(api: .crashlytics, url: url, targetProjectID: projectID))
-                save(id, data)
-                return "topIssues OK" + Self.keysSummary(data)
+                return "topIssues OK" + Self.keysSummary(data) + save(id, data)
             })
         }
 
@@ -68,18 +77,19 @@ struct DiagnosticsRunner: Sendable {
                 api: .fcm, method: "POST",
                 url: URL(string: "https://fcm.googleapis.com/v1/projects/\(projectID)/messages:send")!,
                 body: body, targetProjectID: projectID))
-            save("fcm", data)
-            return "validate_only send OK"
+            return "validate_only send OK" + save("fcm", data)
         })
 
         checks.append(await check("billing", "Cloud Billing") {
-            let status = await BillingService(client: client).status(projectID: projectID)
-            save("billing", Data("{\"status\":\"\(status)\"}".utf8))
-            switch status {
-            case let .billed(accountID): return "Billing enabled (\(accountID))"
-            case .noBilling: return "Billing not enabled"
-            case .unknown: throw Failure(message: "Billing status unknown (lookup failed)")
-            }
+            struct Info: Decodable { var billingAccountName: String?; var billingEnabled: Bool? }
+            let data = try await client.data(APIRequest(
+                api: .cloudBilling,
+                url: URL(string: "https://cloudbilling.googleapis.com/v1/projects/\(projectID)/billingInfo")!,
+                targetProjectID: projectID))
+            let note = save("billing", data)
+            let info = try JSONDecoder.google.decode(Info.self, from: data)
+            guard info.billingEnabled == true else { return "Billing not enabled" + note }
+            return "Billing enabled (\(info.billingAccountName ?? "unknown account"))" + note
         })
 
         checks.append(await check("bigquery", "BigQuery performance export") {
@@ -95,8 +105,9 @@ struct DiagnosticsRunner: Sendable {
         let list: Data
         do {
             list = try await client.data(APIRequest(api: .bigQuery, url: URL(string: base)!, targetProjectID: projectID))
-        } catch GoogleAPIError.notFound {
-            return "Performance export not enabled"
+        } catch let GoogleAPIError.notFound(message) {
+            // The client only surfaces the parsed error message, so that is what we can save.
+            return "Performance export not enabled" + save("bigquery", Self.errorJSON(message))
         }
         struct Tables: Decodable {
             struct Table: Decodable { struct Ref: Decodable { var tableId: String }; var tableReference: Ref }
@@ -104,12 +115,11 @@ struct DiagnosticsRunner: Sendable {
         }
         let tables = try JSONDecoder.google.decode(Tables.self, from: list)
         guard let first = tables.tables?.first?.tableReference.tableId else {
-            save("bigquery", list)
-            return "Dataset exists but has no tables"
+            return "Dataset exists but has no tables" + save("bigquery", list)
         }
         let detail = try await client.data(APIRequest(
             api: .bigQuery, url: URL(string: "\(base)/\(first)")!, targetProjectID: projectID))
-        save("bigquery", detail)
+        let note = save("bigquery", detail)
         struct Detail: Decodable {
             struct Partitioning: Decodable { var type: String?; var field: String? }
             struct Schema: Decodable { struct Field: Decodable { var name: String }; var fields: [Field]? }
@@ -120,7 +130,7 @@ struct DiagnosticsRunner: Sendable {
         let partitioning = table.timePartitioning
             .map { "\($0.type ?? "?") on \($0.field ?? "ingestion time")" } ?? "none"
         let fields = (table.schema?.fields ?? []).map(\.name).joined(separator: ", ")
-        return "Table \(first); partitioning: \(partitioning); fields: \(fields)"
+        return "Table \(first); partitioning: \(partitioning); fields: \(fields)" + note
     }
 
     private func check(_ id: String, _ title: String, _ work: () async throws -> String) async -> DiagnosticCheck {
@@ -128,15 +138,41 @@ struct DiagnosticsRunner: Sendable {
             return DiagnosticCheck(id: id, title: title, outcome: .passed(try await work()))
         } catch {
             let message = Self.describe(error)
-            save(id, Data((try? JSONSerialization.data(withJSONObject: ["error": message])) ?? Data()))
-            return DiagnosticCheck(id: id, title: title, outcome: .failed(message))
+            let note = save(id, Self.errorJSON(message))
+            return DiagnosticCheck(id: id, title: title, outcome: .failed(message + note))
         }
     }
 
-    private func save(_ id: String, _ data: Data) {
-        let fm = FileManager.default
-        try? fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        try? data.write(to: outputDirectory.appendingPathComponent("\(id).json"), options: .atomic)
+    /// Writes the body and returns "" on success or a " (save failed: ...)" note for the summary.
+    private func save(_ name: String, _ data: Data) -> String {
+        do {
+            try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+            try data.write(to: outputDirectory.appendingPathComponent("\(name).json"), options: .atomic)
+            return ""
+        } catch {
+            return " (save failed: \(error.localizedDescription))"
+        }
+    }
+
+    private static func errorJSON(_ message: String) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["error": message])) ?? Data("{}".utf8)
+    }
+
+    private static func decodeApps(_ data: Data, platform: AppPlatform) throws -> [ProjectApp] {
+        struct Response: Decodable {
+            struct App: Decodable { var appId: String; var displayName: String?; var bundleId: String?; var packageName: String? }
+            var apps: [App]?
+        }
+        let response: Response
+        do { response = try JSONDecoder.google.decode(Response.self, from: data) } catch {
+            throw GoogleAPIError.decoding(String(describing: error))
+        }
+        return (response.apps ?? []).map {
+            let identifier = (platform == .ios ? $0.bundleId : $0.packageName) ?? ""
+            let name = ($0.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return ProjectApp(id: $0.appId, displayName: name.isEmpty ? identifier : name,
+                              identifier: identifier, platform: platform)
+        }
     }
 
     private static func keysSummary(_ data: Data) -> String {
