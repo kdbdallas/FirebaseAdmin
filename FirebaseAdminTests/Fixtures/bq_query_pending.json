@@ -1,0 +1,9 @@
+{
+  "kind": "bigquery#queryResponse",
+  "jobReference": {
+    "projectId": "demo-project",
+    "jobId": "job_pending_0001",
+    "location": "US"
+  },
+  "jobComplete": false
+}

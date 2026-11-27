@@ -22,6 +22,10 @@ enum PreviewData {
     static let apps: [ProjectApp] = [
         ProjectApp(id: "1:100000000001:ios:abc", displayName: "Northwind", identifier: "com.example.northwind", platform: .ios),
         ProjectApp(id: "1:100000000001:android:def", displayName: "Northwind", identifier: "com.example.northwind", platform: .android),
+        ProjectApp(id: "1:100000000002:ios:ghi", displayName: "Contoso", identifier: "com.example.contoso", platform: .ios),
+        ProjectApp(id: "1:100000000003:ios:jkl", displayName: "Acme Shop", identifier: "com.acme.shop", platform: .ios),
+        ProjectApp(id: "1:100000000004:ios:mno", displayName: "Acme Shop Staging", identifier: "com.acme.shop.staging", platform: .ios),
+        ProjectApp(id: "1:100000000005:ios:pqr", displayName: "Field Notes", identifier: "com.example.fieldnotes", platform: .ios),
     ]
 
     /// Services with two signed-in accounts (the second one needing sign-in) that answer
@@ -39,7 +43,8 @@ enum PreviewData {
         return AppServices(accounts: accountStore, transport: PreviewTransport(), defaults: defaults)
     }
 
-    /// In-memory store with one favorite and one recent project for the first account.
+    /// In-memory store with one favorite and one recent project for the first account, plus
+    /// this month's BigQuery usage for the Performance states in `PreviewPerformanceData`.
     @MainActor static func container() -> ModelContainer {
         // In-memory creation with a fixed schema cannot reasonably fail.
         let container = try! PersistenceController.makeContainer(.memory)
@@ -48,6 +53,7 @@ enum PreviewData {
                                        displayName: projects[0].displayName))
         context.insert(RecentProject(accountEmail: accounts[0].email, projectID: projects[2].id,
                                      displayName: projects[2].displayName, lastSection: "crashes"))
+        PreviewPerformanceData.ledgerEntries(now: .now).forEach(context.insert)
         try? context.save()
         return container
     }
@@ -87,6 +93,9 @@ private struct PreviewTransport: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try await Task.sleep(for: .milliseconds(300))
         let url = request.url!
+        if let (status, data) = PreviewPerformanceData.response(for: request) {
+            return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
         let path = url.path()
         let body: Any
         if path.hasSuffix("/projects") {

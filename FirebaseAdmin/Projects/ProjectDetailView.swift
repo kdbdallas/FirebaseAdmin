@@ -120,14 +120,12 @@ struct ProjectDetailView: View {
         }
     }
 
-    /// Integration point for Tasks 9–12: each case is replaced by that section's real view.
     @ViewBuilder private func sectionBody(app: ProjectApp?, accountID: String) -> some View {
         switch section {
         case .analytics:
             AnalyticsView(project: project, apps: apps.state.value ?? [], range: range, accountID: accountID)
         case .performance:
-            SectionPlaceholder(section: .performance, project: project, app: app, range: range,
-                               accountID: accountID, refresh: loadApps)
+            PerformanceView(project: project, app: app, range: range, accountID: accountID)
         case .crashes:
             CrashesView(project: project, app: app, range: range, accountID: accountID)
         case .messaging:
@@ -207,36 +205,6 @@ private struct SectionIdentity: Hashable {
     let accountID: String
     let projectID: String
     let appID: String?
-}
-
-/// Stand-in for a section body until Tasks 9–12 replace it. It receives exactly what the real
-/// section views get: project, app (nil when the project has no apps), range and account.
-struct SectionPlaceholder: View {
-    let section: ProjectSection
-    let project: FirebaseProject
-    let app: ProjectApp?
-    let range: DateRangeOption
-    let accountID: String
-    let refresh: () async -> Void
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("Project", value: project.id)
-                if section.usesApp {
-                    LabeledContent("App", value: app.map { "\($0.displayName) (\($0.platform.label))" } ?? "No apps")
-                }
-                if section.usesDateRange {
-                    LabeledContent("Range", value: range.label)
-                }
-            } header: {
-                Label(section.label, systemImage: section.systemImage)
-            } footer: {
-                Text("\(section.label) arrives in a later update.")
-            }
-        }
-        .refreshable { await refresh() }
-    }
 }
 
 #if DEBUG

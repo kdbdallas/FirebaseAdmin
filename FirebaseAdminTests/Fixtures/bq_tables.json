@@ -1,0 +1,35 @@
+{
+  "kind": "bigquery#tableList",
+  "etag": "c2FtcGxlLWV0YWc=",
+  "tables": [
+    {
+      "kind": "bigquery#table",
+      "id": "demo-project:firebase_performance.com_example_app_ANDROID",
+      "tableReference": {
+        "projectId": "demo-project",
+        "datasetId": "firebase_performance",
+        "tableId": "com_example_app_ANDROID"
+      },
+      "type": "TABLE",
+      "timePartitioning": {
+        "type": "DAY"
+      },
+      "creationTime": "1795132800000"
+    },
+    {
+      "kind": "bigquery#table",
+      "id": "demo-project:firebase_performance.com_example_app_IOS",
+      "tableReference": {
+        "projectId": "demo-project",
+        "datasetId": "firebase_performance",
+        "tableId": "com_example_app_IOS"
+      },
+      "type": "TABLE",
+      "timePartitioning": {
+        "type": "DAY"
+      },
+      "creationTime": "1795132800000"
+    }
+  ],
+  "totalItems": 2
+}

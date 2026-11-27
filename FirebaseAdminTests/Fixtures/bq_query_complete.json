@@ -1,0 +1,26 @@
+{
+  "kind": "bigquery#queryResponse",
+  "schema": {
+    "fields": [
+      { "name": "day", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "samples", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p50_us", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p90_us", "type": "INTEGER", "mode": "NULLABLE" }
+    ]
+  },
+  "jobReference": {
+    "projectId": "demo-project",
+    "jobId": "job_complete_0001",
+    "location": "US"
+  },
+  "totalRows": "2",
+  "rows": [
+    { "f": [ { "v": "2026-11-25" }, { "v": "412" }, { "v": "812000" }, { "v": "1730000" } ] },
+    { "f": [ { "v": "2026-11-26" }, { "v": "388" }, { "v": "790000" }, { "v": null } ] }
+  ],
+  "totalBytesProcessed": "123456",
+  "jobComplete": true,
+  "totalBytesBilled": "10485760",
+  "cacheHit": false,
+  "queryId": "job_complete_0001"
+}

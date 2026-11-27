@@ -1,0 +1,18 @@
+{
+  "kind": "bigquery#queryResponse",
+  "schema": {
+    "fields": [
+      { "name": "day", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "samples", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p50_us", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p90_us", "type": "INTEGER", "mode": "NULLABLE" }
+    ]
+  },
+  "jobReference": {
+    "projectId": "demo-project",
+    "location": "US"
+  },
+  "totalBytesProcessed": "123456",
+  "jobComplete": true,
+  "cacheHit": false
+}

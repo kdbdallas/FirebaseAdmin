@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 404,
+    "message": "Not found: Dataset demo-project:firebase_performance",
+    "errors": [
+      {
+        "message": "Not found: Dataset demo-project:firebase_performance",
+        "domain": "global",
+        "reason": "notFound"
+      }
+    ],
+    "status": "NOT_FOUND"
+  }
+}

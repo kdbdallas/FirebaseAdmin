@@ -1,0 +1,74 @@
+{
+  "kind": "bigquery#table",
+  "etag": "c2FtcGxlLXRhYmxlLWV0YWc=",
+  "id": "demo-project:firebase_performance.com_example_app_IOS",
+  "selfLink": "https://bigquery.googleapis.com/bigquery/v2/projects/demo-project/datasets/firebase_performance/tables/com_example_app_IOS",
+  "tableReference": {
+    "projectId": "demo-project",
+    "datasetId": "firebase_performance",
+    "tableId": "com_example_app_IOS"
+  },
+  "schema": {
+    "fields": [
+      { "name": "event_timestamp", "type": "TIMESTAMP", "mode": "NULLABLE" },
+      { "name": "app_display_version", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "app_build_version", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "os_version", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "device_name", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "country", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "carrier", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "radio_type", "type": "STRING", "mode": "NULLABLE" },
+      {
+        "name": "custom_attributes", "type": "RECORD", "mode": "REPEATED",
+        "fields": [
+          { "name": "key", "type": "STRING", "mode": "NULLABLE" },
+          { "name": "value", "type": "STRING", "mode": "NULLABLE" }
+        ]
+      },
+      { "name": "event_type", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "event_name", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "parent_trace_name", "type": "STRING", "mode": "NULLABLE" },
+      {
+        "name": "trace_info", "type": "RECORD", "mode": "NULLABLE",
+        "fields": [
+          { "name": "duration_us", "type": "INTEGER", "mode": "NULLABLE" },
+          {
+            "name": "screen_info", "type": "RECORD", "mode": "NULLABLE",
+            "fields": [
+              { "name": "slow_frame_ratio", "type": "FLOAT", "mode": "NULLABLE" },
+              { "name": "frozen_frame_ratio", "type": "FLOAT", "mode": "NULLABLE" }
+            ]
+          },
+          {
+            "name": "metric_info", "type": "RECORD", "mode": "NULLABLE",
+            "fields": [
+              { "name": "metric_value", "type": "INTEGER", "mode": "NULLABLE" }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "network_info", "type": "RECORD", "mode": "NULLABLE",
+        "fields": [
+          { "name": "response_code", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "response_mime_type", "type": "STRING", "mode": "NULLABLE" },
+          { "name": "http_method", "type": "STRING", "mode": "NULLABLE" },
+          { "name": "request_payload_bytes", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "response_payload_bytes", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "client_start_time_us", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "time_to_response_initiated_us", "type": "INTEGER", "mode": "NULLABLE" },
+          { "name": "time_to_response_completed_us", "type": "INTEGER", "mode": "NULLABLE" }
+        ]
+      }
+    ]
+  },
+  "numBytes": "52428800",
+  "numRows": "120000",
+  "creationTime": "1795132800000",
+  "lastModifiedTime": "1795737600000",
+  "type": "TABLE",
+  "location": "US",
+  "timePartitioning": {
+    "type": "DAY"
+  }
+}

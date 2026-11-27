@@ -1,0 +1,25 @@
+{
+  "kind": "bigquery#getQueryResultsResponse",
+  "etag": "c2FtcGxlLXJlc3VsdHM=",
+  "schema": {
+    "fields": [
+      { "name": "url_pattern", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "requests", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p50_us", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "p90_us", "type": "INTEGER", "mode": "NULLABLE" },
+      { "name": "success_rate", "type": "FLOAT", "mode": "NULLABLE" }
+    ]
+  },
+  "jobReference": {
+    "projectId": "demo-project",
+    "jobId": "job_pending_0001",
+    "location": "US"
+  },
+  "totalRows": "1",
+  "rows": [
+    { "f": [ { "v": "api.example.com/v1/items/**" }, { "v": "1520" }, { "v": "182000" }, { "v": "640000" }, { "v": "0.9875" } ] }
+  ],
+  "totalBytesProcessed": "123456",
+  "jobComplete": true,
+  "cacheHit": false
+}
