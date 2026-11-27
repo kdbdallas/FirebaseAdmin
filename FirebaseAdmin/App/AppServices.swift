@@ -7,6 +7,9 @@ final class AppServices {
     /// Non-nil when the Google client ID is missing from the build configuration.
     let configurationError: String?
     var quotaModes: [GoogleAPI: QuotaMode]
+    /// Performance reports loaded this session (in memory only), so revisiting the section
+    /// doesn't re-run billed BigQuery queries.
+    let performanceReports = PerformanceReportCache()
 
     @ObservationIgnored private let transport: any HTTPTransport
 

@@ -27,18 +27,21 @@ struct PerformanceView: View {
             PerformancePhaseView(
                 phase: loader.phase, project: project, app: app,
                 refreshError: loader.refreshError,
-                reload: { await load(app: app, key: key) },
+                reload: { await load(app: app, key: key, refresh: true) },
                 decline: { loader.declineConfirmation() },
                 review: { loader.reviewConfirmation() })
-            .task(id: key) { await load(app: app, key: key) }
+            // Entering the section shows this session's report for the key without re-running
+            // (and re-billing) the queries; pull-to-refresh and Retry run them again.
+            .task(id: key) { await load(app: app, key: key, refresh: false) }
         } else {
             ContentUnavailableView("No apps", systemImage: "speedometer",
                                    description: Text("Add an app to this project to see performance data."))
         }
     }
 
-    private func load(app: ProjectApp, key: PerformanceKey) async {
-        await loader.load(client: client, context: context, key: key, app: app, policy: UsageSettings().policy)
+    private func load(app: ProjectApp, key: PerformanceKey, refresh: Bool) async {
+        await loader.load(client: client, context: context, key: key, app: app, policy: UsageSettings().policy,
+                          cache: services.performanceReports, refresh: refresh)
     }
 }
 
@@ -58,8 +61,8 @@ struct PerformancePhaseView: View {
     var body: some View {
         content
             .sheet(isPresented: confirmationPresented) {
-                if case let .needsConfirmation(decision, run) = phase {
-                    CostConfirmationSheet(decision: decision, policy: policy, run: run, cancel: decline)
+                if case let .needsConfirmation(decision, decisionPolicy, run) = phase {
+                    CostConfirmationSheet(decision: decision, policy: decisionPolicy, run: run, cancel: decline)
                 }
             }
             .sheet(isPresented: $showUsage) {
@@ -86,7 +89,7 @@ struct PerformancePhaseView: View {
             } actions: {
                 Button("Check again", action: retry).buttonStyle(.bordered)
             }
-        case let .needsConfirmation(decision, _):
+        case let .needsConfirmation(decision, _, _):
             // Shown behind the cost sheet.
             ContentUnavailableView("Waiting for confirmation", systemImage: "dollarsign.circle",
                                    description: Text(CostCopy.overFreeTier(decision)))

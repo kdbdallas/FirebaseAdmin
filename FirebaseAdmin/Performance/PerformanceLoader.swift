@@ -10,20 +10,41 @@ struct PerformanceKey: Hashable, Sendable {
     let range: DateRangeOption
 }
 
+/// Reports loaded this session, so revisiting the section doesn't run (and bill) the queries
+/// again. In memory only; pull-to-refresh and Retry bypass it.
+@MainActor
+final class PerformanceReportCache {
+    struct Entry: Sendable {
+        let report: PerformanceReport
+        let warning: CostDecision?
+    }
+
+    private var entries: [PerformanceKey: Entry] = [:]
+
+    init() {}
+
+    func entry(for key: PerformanceKey) -> Entry? { entries[key] }
+
+    func store(_ entry: Entry, for key: PerformanceKey) { entries[key] = entry }
+}
+
 /// State of the Performance section for one account, project, app and range.
 ///
 /// Flow: list tables → find this app's table → partition column → dry-run all four queries →
-/// billing status → month-to-date usage → `CostGuard` → (confirmation when needed) → run the four
-/// queries with `maximumBytesBilled` → record each finished job's billed bytes in `UsageLedger`.
-/// Dry runs, failed jobs and cancelled loads are never recorded.
+/// billing status → month-to-date usage → `CostGuard` → (confirmation when needed, re-checked
+/// just before running) → run the four queries with `maximumBytesBilled` → record each job's
+/// billed bytes in `UsageLedger`. Dry runs are never recorded. A job that BigQuery may have
+/// started is recorded even when it fails or the load is cancelled (at its billable estimate when
+/// Google didn't report the bytes); only a 4xx rejection from BigQuery is left out.
 @MainActor @Observable
 final class PerformanceLoader {
     enum Phase {
         case checking
         case exportMissing
         case noTableForApp
-        /// `run` starts the queries the user just agreed to pay for.
-        case needsConfirmation(CostDecision, run: @MainActor () -> Void)
+        /// `policy` is the one the decision was made with (its price is shown); `run` starts the
+        /// queries the user just agreed to pay for.
+        case needsConfirmation(CostDecision, policy: CostPolicy, run: @MainActor () -> Void)
         /// Not run: over the per-query limit, over the sandbox limit, or a declined confirmation.
         case blocked(CostDecision)
         case loaded(PerformanceReport, warning: CostDecision?)
@@ -42,10 +63,15 @@ final class PerformanceLoader {
 
     /// Everything a confirmed run needs, so it doesn't repeat the size checks.
     struct Plan: Sendable {
-        let projectID: String
+        let key: PerformanceKey
+        let billing: BillingStatus
         let ledgerKey: String
         let queries: [PlannedQuery]
-        let maxBytesBilled: Int64
+        /// The policy the decision was made with.
+        let policy: CostPolicy
+
+        var projectID: String { key.projectID }
+        var estimates: [Int64] { queries.map(\.estimate) }
     }
 
     enum Outcome: Sendable {
@@ -69,6 +95,7 @@ final class PerformanceLoader {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var client: GoogleAPIClient?
     @ObservationIgnored private var context: ModelContext?
+    @ObservationIgnored private var cache: PerformanceReportCache?
     @ObservationIgnored private let now: @Sendable () -> Date
 
     private static let logger = Logger(subsystem: "FirebaseAdmin", category: "Performance")
@@ -87,11 +114,13 @@ final class PerformanceLoader {
             switch outcome {
             case .exportMissing: return .exportMissing
             case .noTableForApp: return .noTableForApp
-            case let .needsConfirmation(_, decision):
-                if let declinedKey, declinedKey == coordinator.key { return .blocked(decision) }
-                return .needsConfirmation(decision, run: { [weak self] in
+            case let .needsConfirmation(plan, decision):
+                guard let key = coordinator.key else { return .checking }
+                if declinedKey == key { return .blocked(decision) }
+                // Bound to the load it was shown for: a stale sheet can't run another load's plan.
+                return .needsConfirmation(decision, policy: plan.policy, run: { [weak self] in
                     guard let self else { return }
-                    Task { await self.confirm() }
+                    Task { await self.confirm(expected: key) }
                 })
             case let .blocked(decision): return .blocked(decision)
             case let .loaded(report, warning): return .loaded(report, warning: warning)
@@ -99,28 +128,46 @@ final class PerformanceLoader {
         }
     }
 
-    func load(client: GoogleAPIClient, context: ModelContext, key: PerformanceKey, app: ProjectApp, policy: CostPolicy) async {
+    /// Loads `key`. A report already loaded this session is shown from `cache` without running
+    /// any query unless `refresh` is set (pull-to-refresh, Retry), which always goes through the
+    /// size checks and cost guard again.
+    func load(client: GoogleAPIClient, context: ModelContext, key: PerformanceKey, app: ProjectApp,
+              policy: CostPolicy, cache: PerformanceReportCache? = nil, refresh: Bool = true) async {
         self.client = client
         self.context = context
+        self.cache = cache
         declinedKey = nil
         // Only a shown report stays on screen while it refreshes; anything else shows progress.
         let showsReport = if case .loaded(.loaded) = coordinator.state { true } else { false }
         if !showsReport || coordinator.key?.key != key { generation += 1 }
         let loadKey = LoadKey(key: key, generation: generation)
+        if !refresh, let cached = cache?.entry(for: key) {
+            await coordinator.load(key: loadKey) { .loaded(cached.report, warning: cached.warning) }
+            return
+        }
         await coordinator.load(key: loadKey) { [self] in
             try await check(client: client, key: key, app: app, policy: policy)
         }
     }
 
-    /// Runs the queries the user confirmed in the cost sheet.
-    func confirm() async {
-        guard case let .loaded(.needsConfirmation(plan, decision)) = coordinator.state,
-              let current = coordinator.key, let client else { return }
+    /// Runs the queries the user confirmed in the cost sheet, if the sheet still belongs to the
+    /// current load (`expected`). The cost guard is evaluated again first; when its decision has
+    /// changed (e.g. usage recorded meanwhile), that new decision is acted on instead.
+    func confirm(expected: LoadKey) async {
+        guard coordinator.key == expected,
+              case let .loaded(.needsConfirmation(plan, decision)) = coordinator.state,
+              let client else { return }
         declinedKey = nil
         generation += 1
-        await coordinator.load(key: LoadKey(key: current.key, generation: generation)) { [self] in
-            .loaded(try await execute(plan, client: client), warning: decision)
+        await coordinator.load(key: LoadKey(key: expected.key, generation: generation)) { [self] in
+            try await runConfirmed(plan, decision: decision, client: client)
         }
+    }
+
+    private func runConfirmed(_ plan: Plan, decision: CostDecision, client: GoogleAPIClient) async throws -> Outcome {
+        let current = try reevaluate(plan)
+        guard current == decision else { return try await act(on: current, plan: plan, client: client) }
+        return try await finish(plan, warning: decision, client: client)
     }
 
     /// The user cancelled the cost sheet: nothing runs and the section explains why.
@@ -162,19 +209,25 @@ final class PerformanceLoader {
         let billing = await BillingService(client: client).status(projectID: projectID)
         // `status` reports a cancelled lookup as `.unknown`; never act on (or record under) that.
         try Task.checkCancellation()
-        let ledgerKey = billing.ledgerKey(projectID: projectID)
-        let monthToDate = try UsageLedger.monthToDate(ledgerKey: ledgerKey, at: now(), in: try ledgerContext())
-
-        let decision = CostGuard.evaluate(queryEstimates: estimates, monthToDate: monthToDate,
-                                          billing: billing, policy: policy)
-        let plan = Plan(projectID: projectID, ledgerKey: ledgerKey,
+        let plan = Plan(key: key, billing: billing, ledgerKey: billing.ledgerKey(projectID: projectID),
                         queries: zip(queries, estimates).map { PlannedQuery(kind: $0.0, sql: $0.1, estimate: $1) },
-                        maxBytesBilled: policy.maxBytesBilledPerQuery)
+                        policy: policy)
+        return try await act(on: try reevaluate(plan), plan: plan, client: client)
+    }
+
+    /// The cost guard's decision for `plan` against the ledger as it is now.
+    private func reevaluate(_ plan: Plan) throws -> CostDecision {
+        let monthToDate = try UsageLedger.monthToDate(ledgerKey: plan.ledgerKey, at: now(), in: try ledgerContext())
+        return CostGuard.evaluate(queryEstimates: plan.estimates, monthToDate: monthToDate,
+                                  billing: plan.billing, policy: plan.policy)
+    }
+
+    private func act(on decision: CostDecision, plan: Plan, client: GoogleAPIClient) async throws -> Outcome {
         switch decision {
         case .proceed:
-            return .loaded(try await execute(plan, client: client), warning: nil)
+            return try await finish(plan, warning: nil, client: client)
         case .proceedWithWarning:
-            return .loaded(try await execute(plan, client: client), warning: decision)
+            return try await finish(plan, warning: decision, client: client)
         case .needsConfirmation:
             return .needsConfirmation(plan, decision)
         case .blockedOverPerQueryLimit, .sandboxLimitReached:
@@ -182,7 +235,14 @@ final class PerformanceLoader {
         }
     }
 
-    /// Runs every planned query, recording each one that finishes. One failure doesn't stop the
+    /// Runs the plan and remembers the report for this session.
+    private func finish(_ plan: Plan, warning: CostDecision?, client: GoogleAPIClient) async throws -> Outcome {
+        let report = try await execute(plan, client: client)
+        cache?.store(.init(report: report, warning: warning), for: plan.key)
+        return .loaded(report, warning: warning)
+    }
+
+    /// Runs every planned query and records each one as it ends. One failure doesn't stop the
     /// others (they are already billing), and is reported once all have ended.
     private func execute(_ plan: Plan, client: GoogleAPIClient) async throws -> PerformanceReport {
         let bigQuery = BigQueryService(client: client)
@@ -190,12 +250,14 @@ final class PerformanceLoader {
         var firstError: (any Error)?
         var billed: Int64 = 0
 
+        // The group body runs on the main actor; `record` is synchronous, so a cancelled load still
+        // records every job as its child task ends.
         await withTaskGroup(of: (PlannedQuery, Result<QueryResult, any Error>).self) { group in
             for query in plan.queries {
                 group.addTask {
                     do {
                         return (query, .success(try await bigQuery.run(
-                            projectID: plan.projectID, sql: query.sql, maxBytesBilled: plan.maxBytesBilled,
+                            projectID: plan.projectID, sql: query.sql, maxBytesBilled: plan.policy.maxBytesBilledPerQuery,
                             estimatedBytesBilled: CostGuard.billableBytes(query.estimate))))
                     } catch {
                         return (query, .failure(error))
@@ -208,13 +270,16 @@ final class PerformanceLoader {
                     results[query.kind] = result
                     billed += result.bytesBilled
                     record(plan, bytes: result.bytesBilled)
-                case .failure(is BigQueryService.QueryStillRunning):
-                    // The job keeps running and will most likely bill: count its estimate.
-                    record(plan, bytes: CostGuard.billableBytes(query.estimate))
-                    firstError = firstError ?? GoogleAPIError.server(
-                        status: 504, message: "BigQuery is still running a Performance query. Pull to refresh in a moment.")
                 case let .failure(error):
-                    firstError = firstError ?? error
+                    if !Self.wasRejected(error) {
+                        // The job may be running or done in BigQuery even though we have no answer.
+                        let estimate = CostGuard.billableBytes(query.estimate)
+                        billed += estimate
+                        record(plan, bytes: estimate)
+                    }
+                    firstError = firstError ?? (error is BigQueryService.QueryStillRunning
+                        ? GoogleAPIError.server(status: 504, message: "BigQuery is still running a Performance query. Pull to refresh in a moment.")
+                        : error)
                 }
             }
         }
@@ -230,9 +295,20 @@ final class PerformanceLoader {
             bytesBilled: billed)
     }
 
-    /// Adds one ledger entry for a finished job (skipped once the load is cancelled).
+    /// True for an HTTP 4xx answer from BigQuery: the job was refused (or failed) without billing.
+    /// Anything else (cancellation, network errors, 5xx, timeouts) may hide a billed job.
+    static func wasRejected(_ error: any Error) -> Bool {
+        switch error as? GoogleAPIError {
+        case .serviceDisabled, .permissionDenied, .unauthenticated, .notFound, .invalidArgument: true
+        case .quotaExceeded: true // 429 / RESOURCE_EXHAUSTED: refused before running
+        case let .server(status, _): (400..<500).contains(status)
+        case .network, .decoding, nil: false
+        }
+    }
+
+    /// Adds one ledger entry. Synchronous on the main actor, so it also runs during cancellation;
+    /// the ledger key was fixed before any job started.
     private func record(_ plan: Plan, bytes: Int64) {
-        guard !Task.isCancelled else { return }
         do {
             try UsageLedger.record(ledgerKey: plan.ledgerKey, projectID: plan.projectID, bytes: bytes,
                                    at: now(), in: try ledgerContext())
