@@ -5,7 +5,7 @@ enum AuthError: Error, Equatable {
 }
 
 struct OAuthConfig: Sendable {
-    static let infoPlistKey = "OAuthClientID"
+    static let infoPlistKey = "GoogleClientID"
     static let scopes: [String] = [
         "openid", "email", "profile",
         "https://www.googleapis.com/auth/cloud-platform",
@@ -26,7 +26,11 @@ struct OAuthConfig: Sendable {
     var redirectURI: String { "\(redirectScheme):/oauth2redirect" }
 
     static func fromBundle(_ bundle: Bundle = .main) throws -> OAuthConfig {
-        let id = (bundle.object(forInfoDictionaryKey: infoPlistKey) as? String)?
+        try from(infoDictionary: bundle.infoDictionary ?? [:])
+    }
+
+    static func from(infoDictionary: [String: Any]) throws -> OAuthConfig {
+        let id = (infoDictionary[infoPlistKey] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !id.isEmpty else { throw AuthError.missingClientID }
         return OAuthConfig(clientID: id)

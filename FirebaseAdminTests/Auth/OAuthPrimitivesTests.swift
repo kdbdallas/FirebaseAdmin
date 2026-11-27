@@ -45,4 +45,12 @@ import Foundation
         #expect(c.sub == "42"); #expect(c.email == "a@b.co"); #expect(c.picture?.absoluteString == "https://p/x.png")
         #expect(throws: AuthError.invalidIDToken) { try IDTokenClaims(jwt: "garbage") }
     }
+    @Test func configFromInfoDictionary() throws {
+        let c = try OAuthConfig.from(infoDictionary: ["GoogleClientID": "1-a.apps.googleusercontent.com"])
+        #expect(c.clientID == "1-a.apps.googleusercontent.com")
+    }
+    @Test func configMissingOrEmptyClientIDThrows() {
+        #expect(throws: AuthError.missingClientID) { try OAuthConfig.from(infoDictionary: ["GoogleClientID": ""]) }
+        #expect(throws: AuthError.missingClientID) { try OAuthConfig.from(infoDictionary: [:]) }
+    }
 }
