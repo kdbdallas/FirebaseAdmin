@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 protocol AccessTokenProviding: Sendable {
     func accessToken(forceRefresh: Bool) async throws -> String
@@ -27,6 +28,7 @@ final class AccountStore {
     @ObservationIgnored private var inFlight: [String: Task<String, Error>] = [:]
 
     private static let activeKey = "activeAccountID"
+    private static let logger = Logger(subsystem: "FirebaseAdmin", category: "Accounts")
 
     init(store: any SecureStore, endpoint: any TokenEndpointing, authenticator: any WebAuthenticating,
          config: OAuthConfig?, defaults: UserDefaults, now: @escaping @Sendable () -> Date = Date.init) {
@@ -40,13 +42,22 @@ final class AccountStore {
         reloadFromStore()
     }
 
+    /// Reads the accounts from the Keychain. A read error (e.g. a background launch before the
+    /// first unlock) keeps the current state instead of looking like "no accounts".
     func reloadFromStore() {
-        let stored = (try? store.loadAll()) ?? []
+        let stored: [StoredAccount]
+        do {
+            stored = try store.loadAll()
+        } catch {
+            Self.logger.error("Loading accounts from the Keychain failed: \(String(describing: error), privacy: .public)")
+            return
+        }
         refreshTokens = Dictionary(stored.map { ($0.account.id, $0.refreshToken) }, uniquingKeysWith: { _, b in b })
         accounts = stored.map(\.account).sorted { $0.email.localizedCaseInsensitiveCompare($1.email) == .orderedAscending }
         needsSignIn.formIntersection(accounts.map(\.id))
         if activeAccountID == nil || !accounts.contains(where: { $0.id == activeAccountID }) {
-            activeAccountID = accounts.first?.id
+            let remembered = defaults.string(forKey: Self.activeKey)
+            activeAccountID = accounts.contains { $0.id == remembered } ? remembered : accounts.first?.id
         }
     }
 

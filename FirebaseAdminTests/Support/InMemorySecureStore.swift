@@ -4,9 +4,16 @@ import Foundation
 final class InMemorySecureStore: SecureStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: StoredAccount] = [:]
+    private var loadError: (any Error)?
+
+    /// Makes `loadAll` throw `error` (e.g. the Keychain is locked) until set back to nil.
+    func failLoads(with error: (any Error)?) { lock.withLock { loadError = error } }
 
     func loadAll() throws -> [StoredAccount] {
-        lock.withLock { items.values.sorted { $0.account.id < $1.account.id } }
+        try lock.withLock {
+            if let loadError { throw loadError }
+            return items.values.sorted { $0.account.id < $1.account.id }
+        }
     }
     func save(_ a: StoredAccount) throws { lock.withLock { items[a.account.id] = a } }
     func delete(id: String) throws { lock.withLock { _ = items.removeValue(forKey: id) } }

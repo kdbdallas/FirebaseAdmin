@@ -157,4 +157,42 @@ private final class FakeAuthenticator: WebAuthenticating {
         await #expect(throws: AuthError.cancelled) { try await store.addAccount() }
         #expect(store.accounts.isEmpty)
     }
+
+    @Test func keychainErrorAtLaunchKeepsTheRememberedActiveAccount() throws {
+        // Background launch before first unlock: the Keychain can't be read yet.
+        try seed("1", email: "a@b.co", refresh: "R1")
+        try seed("2", email: "z@b.co", refresh: "R2")
+        defaults.set("2", forKey: "activeAccountID")
+        secure.failLoads(with: URLError(.userAuthenticationRequired))
+        let store = makeStore()
+        #expect(store.activeAccountID == "2")
+
+        secure.failLoads(with: nil)
+        store.reloadFromStore()
+        #expect(store.accounts.map(\.id) == ["1", "2"])
+        #expect(store.activeAccountID == "2")
+    }
+
+    @Test func keychainErrorOnReloadKeepsLoadedAccounts() throws {
+        try seed("1", email: "a@b.co", refresh: "R1")
+        try seed("2", email: "z@b.co", refresh: "R2")
+        let store = makeStore()
+        store.setActive("2")
+        secure.failLoads(with: URLError(.userAuthenticationRequired))
+        store.reloadFromStore()
+        #expect(store.accounts.map(\.id) == ["1", "2"])
+        #expect(store.activeAccountID == "2")
+    }
+
+    @Test func accountsArrivingLaterRestoreTheRememberedActiveAccount() throws {
+        // iCloud Keychain hasn't synced yet: no accounts, no error.
+        defaults.set("2", forKey: "activeAccountID")
+        let store = makeStore()
+        #expect(store.accounts.isEmpty)
+
+        try seed("1", email: "a@b.co", refresh: "R1")
+        try seed("2", email: "z@b.co", refresh: "R2")
+        store.reloadFromStore()
+        #expect(store.activeAccountID == "2")
+    }
 }
