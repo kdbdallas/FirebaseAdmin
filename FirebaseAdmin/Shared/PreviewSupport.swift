@@ -102,11 +102,53 @@ private struct PreviewTransport: HTTPTransport {
                 ["appId": $0.id, "displayName": $0.displayName,
                  platform == .ios ? "bundleId" : "packageName": $0.identifier]
             }]
+        } else if path.hasSuffix("/analyticsDetails") {
+            // Only the first project is linked to Analytics; the others show the empty state.
+            let projectID = url.pathComponents.dropLast().last ?? ""
+            body = projectID == PreviewData.projects[0].id
+                ? ["analyticsProperty": ["id": "properties/123456789"],
+                   "streamMappings": [["app": "projects/\(projectID)/apps/\(PreviewData.apps[0].id)", "streamId": "1001"],
+                                      ["app": "projects/\(projectID)/apps/\(PreviewData.apps[1].id)", "streamId": "1002"]]]
+                : [String: Any]()
+        } else if path.hasSuffix(":runReport") {
+            body = Self.runReport(request.httpBody)
         } else {
             body = [String: Any]()
         }
         let data = try JSONSerialization.data(withJSONObject: body)
         return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    /// A GA4 `runReport` answer shaped by the request's first dimension (none means the KPI report).
+    private static func runReport(_ requestBody: Data?) -> [String: Any] {
+        let request = (requestBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+        let dimension = ((request["dimensions"] as? [[String: String]])?.first?["name"]) ?? ""
+        let scale = request["dimensionFilter"] == nil ? 1.0 : 0.6
+        func row(_ dims: [String], _ metrics: [Double]) -> [String: Any] {
+            ["dimensionValues": dims.map { ["value": $0] },
+             "metricValues": metrics.map { ["value": String(Int(($0 * scale).rounded()))] }]
+        }
+        let sample = AnalyticsOverview.sample
+        let rows: [[String: Any]]
+        switch dimension {
+        case "date":
+            let days = DateFormatter()
+            days.dateFormat = "yyyyMMdd"
+            days.timeZone = TimeZone(identifier: "UTC")
+            days.locale = Locale(identifier: "en_US_POSIX")
+            rows = sample.dailyActiveUsers.map { row([days.string(from: $0.date)], [Double($0.value)]) }
+        case "eventName": rows = sample.topEvents.map { row([$0.name], [Double($0.count)]) }
+        case "platform": rows = sample.platforms.map { row([$0.name], [Double($0.count)]) }
+        case "appVersion": rows = sample.appVersions.map { row([$0.name], [Double($0.count)]) }
+        case "country": rows = sample.countries.map { row([$0.name], [Double($0.count)]) }
+        default:
+            // activeUsers, newUsers, sessions, userEngagementDuration (total seconds), eventCount
+            rows = [row(["date_range_0"], [12_840, 2_310, 41_020, 12_840 * 95, 1_204_000]),
+                    row(["date_range_1"], [11_200, 2_900, 39_500, 11_200 * 95, 1_100_000])]
+        }
+        return ["rows": rows, "rowCount": rows.count, "kind": "analyticsData#runReport",
+                "propertyQuota": ["tokensPerDay": ["consumed": 170_000, "remaining": 30_000],
+                                  "tokensPerHour": ["consumed": 400, "remaining": 39_600]]]
     }
 }
 #endif

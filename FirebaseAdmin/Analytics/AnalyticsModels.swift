@@ -1,0 +1,125 @@
+import Foundation
+
+/// Body of a GA4 Data API `properties.runReport` call.
+struct RunReportRequest: Encodable, Sendable, Equatable {
+    struct DateRange: Encodable, Sendable, Equatable {
+        let startDate: String
+        let endDate: String
+    }
+
+    struct Dimension: Encodable, Sendable, Equatable { let name: String }
+    struct Metric: Encodable, Sendable, Equatable { let name: String }
+
+    struct DimensionFilter: Encodable, Sendable, Equatable {
+        struct Filter: Encodable, Sendable, Equatable {
+            struct StringFilter: Encodable, Sendable, Equatable { let value: String }
+            let fieldName: String
+            let stringFilter: StringFilter
+        }
+
+        let filter: Filter
+
+        /// Restricts a report to one data stream.
+        static func stream(_ id: String) -> DimensionFilter {
+            DimensionFilter(filter: .init(fieldName: "streamId", stringFilter: .init(value: id)))
+        }
+    }
+
+    struct OrderBy: Encodable, Sendable, Equatable {
+        struct DimensionOrder: Encodable, Sendable, Equatable { let dimensionName: String }
+        struct MetricOrder: Encodable, Sendable, Equatable { let metricName: String }
+        var dimension: DimensionOrder?
+        var metric: MetricOrder?
+        var desc: Bool?
+
+        static func dimension(_ name: String) -> OrderBy { OrderBy(dimension: .init(dimensionName: name)) }
+        static func metricDescending(_ name: String) -> OrderBy {
+            OrderBy(metric: .init(metricName: name), desc: true)
+        }
+    }
+
+    var dateRanges: [DateRange]
+    var dimensions: [Dimension] = []
+    var metrics: [Metric]
+    var dimensionFilter: DimensionFilter?
+    var orderBys: [OrderBy]?
+    /// An int64 in the API, sent as a string like protobuf JSON does.
+    var limit: String?
+    let returnPropertyQuota = true
+
+    func encoded() throws -> Data {
+        try JSONEncoder.google.encode(self)
+    }
+}
+
+/// What is left of the property's Data API token budget.
+struct PropertyQuota: Decodable, Sendable, Equatable {
+    struct Status: Decodable, Sendable, Equatable {
+        let consumed: Int
+        let remaining: Int
+
+        /// Share of the budget still available, nil when the budget is zero.
+        var remainingFraction: Double? {
+            let total = consumed + remaining
+            return total > 0 ? Double(remaining) / Double(total) : nil
+        }
+    }
+
+    let tokensPerDay: Status?
+    let tokensPerHour: Status?
+
+    /// The smaller of the daily and hourly remaining fractions.
+    var lowestRemainingFraction: Double? {
+        [tokensPerDay, tokensPerHour].compactMap { $0?.remainingFraction }.min()
+    }
+
+    var isLow: Bool { (lowestRemainingFraction ?? 1) < 0.20 }
+
+    /// Whole percent of today's tokens left (hourly when the daily figure is absent), rounded down.
+    var tokensLeftPercent: Int? {
+        (tokensPerDay?.remainingFraction ?? tokensPerHour?.remainingFraction).map { Int(($0 * 100).rounded(.down)) }
+    }
+}
+
+struct KPI: Identifiable, Sendable, Equatable {
+    let id: String
+    let title: String
+    let value: Double
+    let previous: Double?
+
+    /// Relative change against the previous period; nil when there is nothing to compare with.
+    var change: Double? {
+        guard let previous, previous != 0 else { return nil }
+        return (value - previous) / previous
+    }
+}
+
+struct DailyPoint: Sendable, Equatable, Identifiable {
+    /// Midnight UTC of the day.
+    let date: Date
+    let value: Int
+    var id: Date { date }
+}
+
+struct NamedCount: Sendable, Equatable, Identifiable {
+    let name: String
+    let count: Int
+    var id: String { name }
+}
+
+struct AnalyticsOverview: Sendable, Equatable {
+    let kpis: [KPI]
+    let dailyActiveUsers: [DailyPoint]
+    let topEvents: [NamedCount]
+    let platforms: [NamedCount]
+    let appVersions: [NamedCount]
+    let countries: [NamedCount]
+    let quota: PropertyQuota?
+}
+
+/// The identity of one overview load.
+struct AnalyticsKey: Hashable, Sendable {
+    let propertyID: String
+    let range: DateRangeOption
+    let streamID: String?
+}

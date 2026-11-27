@@ -1,0 +1,31 @@
+{
+  "dimensionHeaders": [{ "name": "dateRange" }],
+  "metricHeaders": [
+    { "name": "activeUsers", "type": "TYPE_INTEGER" },
+    { "name": "newUsers", "type": "TYPE_INTEGER" },
+    { "name": "sessions", "type": "TYPE_INTEGER" },
+    { "name": "userEngagementDuration", "type": "TYPE_SECONDS" },
+    { "name": "eventCount", "type": "TYPE_INTEGER" }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [{ "value": "date_range_0" }],
+      "metricValues": [{ "value": "200" }, { "value": "80" }, { "value": "450" }, { "value": "6000" }, { "value": "5200" }]
+    },
+    {
+      "dimensionValues": [{ "value": "date_range_1" }],
+      "metricValues": [{ "value": "100" }, { "value": "100" }, { "value": "500" }, { "value": "2500" }, { "value": "5200" }]
+    }
+  ],
+  "rowCount": 2,
+  "metadata": { "currencyCode": "USD", "timeZone": "America/Los_Angeles" },
+  "propertyQuota": {
+    "tokensPerDay": { "consumed": 12, "remaining": 199988 },
+    "tokensPerHour": { "consumed": 12, "remaining": 39988 },
+    "concurrentRequests": { "consumed": 0, "remaining": 10 },
+    "serverErrorsPerProjectPerHour": { "consumed": 0, "remaining": 10 },
+    "potentiallyThresholdedRequestsPerHour": { "consumed": 0, "remaining": 120 },
+    "tokensPerProjectPerHour": { "consumed": 12, "remaining": 13988 }
+  },
+  "kind": "analyticsData#runReport"
+}

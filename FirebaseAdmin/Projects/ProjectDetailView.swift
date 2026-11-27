@@ -27,8 +27,9 @@ enum ProjectSection: String, CaseIterable, Identifiable {
 
     /// Sections that read the shared date range (Messaging doesn't).
     var usesDateRange: Bool { self != .messaging }
-    /// Sections that are per app (Messaging sends per project).
-    var usesApp: Bool { self != .messaging }
+    /// Sections that use the shared app picker. Messaging sends per project; Analytics has its own
+    /// stream picker because GA4 reports per data stream.
+    var usesApp: Bool { self != .messaging && self != .analytics }
 }
 
 /// The selected project: a segmented section picker, the shared date range and app picker, and
@@ -123,8 +124,7 @@ struct ProjectDetailView: View {
     @ViewBuilder private func sectionBody(app: ProjectApp?, accountID: String) -> some View {
         switch section {
         case .analytics:
-            SectionPlaceholder(section: .analytics, project: project, app: app, range: range,
-                               accountID: accountID, refresh: loadApps)
+            AnalyticsView(project: project, apps: apps.state.value ?? [], range: range, accountID: accountID)
         case .performance:
             SectionPlaceholder(section: .performance, project: project, app: app, range: range,
                                accountID: accountID, refresh: loadApps)

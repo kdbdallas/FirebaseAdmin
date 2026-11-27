@@ -1,0 +1,20 @@
+{
+  "dimensionHeaders": [{ "name": "eventName" }],
+  "metricHeaders": [{ "name": "eventCount", "type": "TYPE_INTEGER" }],
+  "rows": [
+    { "dimensionValues": [{ "value": "screen_view" }], "metricValues": [{ "value": "2400" }] },
+    { "dimensionValues": [{ "value": "session_start" }], "metricValues": [{ "value": "450" }] },
+    { "dimensionValues": [{ "value": "first_open" }], "metricValues": [{ "value": "80" }] }
+  ],
+  "rowCount": 3,
+  "metadata": { "currencyCode": "USD", "timeZone": "America/Los_Angeles" },
+  "propertyQuota": {
+    "tokensPerDay": { "consumed": 170000, "remaining": 30000 },
+    "tokensPerHour": { "consumed": 5000, "remaining": 35000 },
+    "concurrentRequests": { "consumed": 0, "remaining": 10 },
+    "serverErrorsPerProjectPerHour": { "consumed": 0, "remaining": 10 },
+    "potentiallyThresholdedRequestsPerHour": { "consumed": 0, "remaining": 120 },
+    "tokensPerProjectPerHour": { "consumed": 5000, "remaining": 9000 }
+  },
+  "kind": "analyticsData#runReport"
+}
