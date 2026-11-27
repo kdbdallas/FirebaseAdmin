@@ -22,7 +22,16 @@ struct DiagnosticsRunner: Sendable {
 
     private struct Failure: Error { let message: String }
 
+    /// A project ID becomes a directory name, so only plain ID characters are accepted.
+    static func isSafeDirectoryName(_ id: String) -> Bool {
+        !id.isEmpty && id != "." && id != ".."
+            && id.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains(Character($0)) || "._-".unicodeScalars.contains($0)) }
+    }
+
     func run(project: FirebaseProject) async -> [DiagnosticCheck] {
+        guard Self.isSafeDirectoryName(project.id) else {
+            return [DiagnosticCheck(id: "project", title: "Project ID", outcome: .failed("Invalid project ID; nothing was run or saved."))]
+        }
         let scoped = DiagnosticsRunner(makeClient: makeClient,
                                        outputDirectory: outputDirectory.appendingPathComponent(project.id, isDirectory: true))
         return await scoped.perform(project: project)

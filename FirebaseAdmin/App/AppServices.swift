@@ -45,6 +45,26 @@ final class AppServices {
         return AppServices(accounts: store, configurationError: error)
     }
 
+    /// Looks up a project's billing status once per session so the Usage screen can list it.
+    /// A cached known status is kept; a cancelled lookup (reported as `.unknown`) is never stored.
+    func loadBilling(projectID: String, accountID: String) async {
+        if let cached = billingByProject[projectID], cached != .unknown { return }
+        let status = await BillingService(client: client(for: accountID)).status(projectID: projectID)
+        guard !Task.isCancelled else { return }
+        billingByProject[projectID] = status
+    }
+
+    /// Signs the account out and drops usage data that may belong to it (it refills on the next load).
+    func removeAccount(_ id: String) async {
+        clearUsageCaches()
+        await accounts.remove(id)
+    }
+
+    func clearUsageCaches() {
+        billingByProject = [:]
+        quotaBoard.clear()
+    }
+
     /// `overrides` are layered over the configured quota modes.
     func client(for accountID: String, overrides: [GoogleAPI: QuotaMode] = [:]) -> GoogleAPIClient {
         GoogleAPIClient(transport: transport, tokens: accounts.tokenProvider(for: accountID),

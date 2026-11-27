@@ -54,6 +54,17 @@ private func makeRunner(_ transport: RoutingTransport) -> (DiagnosticsRunner, UR
 private let project = FirebaseProject(id: "demo-notification-token", number: "123", displayName: "Demo")
 
 @Suite struct DiagnosticsRunnerTests {
+    @Test(arguments: ["", ".", "..", "../x", "a/b", "a b", "p\u{0000}"])
+    func rejectsUnsafeProjectIDsWithoutWriting(id: String) async {
+        let transport = RoutingTransport(okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: FirebaseProject(id: id, number: "1", displayName: "X"))
+        #expect(checks.count == 1)
+        if case .failed = checks[0].outcome {} else { Issue.record("expected failure") }
+        #expect(!FileManager.default.fileExists(atPath: runner.outputDirectory.path))
+        #expect(transport.requests.isEmpty)
+    }
+
     @Test func savesUnderPerProjectDirectory() async throws {
         let (runner, dir) = makeRunner(RoutingTransport(okRoutes))
         let other = FirebaseProject(id: "other-project", number: "456", displayName: "Other")

@@ -17,7 +17,7 @@ struct UsageView: View {
     static let footnote = "Totals count only this app's queries."
 
     private var policy: CostPolicy {
-        CostPolicy(pricePerTiB: Self.parsePrice(priceText) ?? settings.pricePerTiB, maxBytesBilledPerQuery: maxBytes)
+        CostPolicy(pricePerTiB: PriceInput.parse(priceText) ?? settings.pricePerTiB, maxBytesBilledPerQuery: maxBytes)
     }
 
     private var summary: UsageSummary {
@@ -25,6 +25,20 @@ struct UsageView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list
+                #if DEBUG
+                // `-UsageScrollToEnd` (Debug only) scrolls to the bottom, for screenshots.
+                .onAppear {
+                    if ProcessInfo.processInfo.arguments.contains("-UsageScrollToEnd") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("end", anchor: .bottom) }
+                    }
+                }
+                #endif
+        }
+    }
+
+    private var list: some View {
         List {
             monthSection
             projectsSection
@@ -39,6 +53,7 @@ struct UsageView: View {
                     Text("Select a project to run diagnostics.").foregroundStyle(.secondary)
                 }
             }
+            .id("end")
         }
         .navigationTitle("Usage")
         .navigationBarTitleDisplayMode(.inline)
@@ -103,7 +118,7 @@ struct UsageView: View {
                     .frame(maxWidth: 100)
                     .onChange(of: priceText) { _, text in
                         // A rejected value leaves the last valid price stored.
-                        if let price = Self.parsePrice(text) {
+                        if let price = PriceInput.parse(text) {
                             priceInvalid = false
                             settings.pricePerTiB = price
                         } else {
@@ -131,14 +146,6 @@ struct UsageView: View {
     }
 
     // MARK: - Helpers
-
-    /// A non-negative decimal; accepts a comma as the separator.
-    static func parsePrice(_ text: String) -> Decimal? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard !trimmed.isEmpty, let value = Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX")),
-              value >= 0, !value.isNaN else { return nil }
-        return value
-    }
 
     static func format(_ price: Decimal) -> String { "\(price)" }
 
@@ -168,7 +175,7 @@ private struct LedgerRowView: View {
             Gauge(value: min(row.fractionOfFree, 1)) { EmptyView() }
                 .tint(tint)
             HStack {
-                Text(ByteCountFormatter.string(fromByteCount: row.bytes, countStyle: .binary))
+                Text(PerformanceFormat.bytes(row.bytes))
                 Text("of 1 TiB free").foregroundStyle(.secondary)
                 Spacer()
                 Text(row.isSandbox ? "$0 (sandbox)" : row.estimatedCostUSD.formatted(.currency(code: "USD")))

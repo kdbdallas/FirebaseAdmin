@@ -89,6 +89,10 @@ struct ProjectDetailView: View {
             .task(id: accountID.map { AppListKey(accountID: $0, projectID: project.id) }) {
                 await loadApps()
             }
+            .task(id: accountID.map { AppListKey(accountID: $0, projectID: project.id) }) {
+                guard let accountID else { return }
+                await services.loadBilling(projectID: project.id, accountID: accountID)
+            }
             .onAppear(perform: upsertRecent)
             .onChange(of: section) { _, new in saveSection(new) }
     }

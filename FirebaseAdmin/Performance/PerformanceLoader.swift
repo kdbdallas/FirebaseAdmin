@@ -222,7 +222,7 @@ final class PerformanceLoader {
             billing = await BillingService(client: client).status(projectID: projectID)
             // `status` reports a cancelled lookup as `.unknown`; never act on, cache or record under that.
             try Task.checkCancellation()
-            if !Task.isCancelled { billingCache?.write(projectID, billing) }
+            billingCache?.write(projectID, billing)
         }
         let plan = Plan(key: key, billing: billing, ledgerKey: billing.ledgerKey(projectID: projectID),
                         queries: zip(queries, estimates).map { PlannedQuery(kind: $0.0, sql: $0.1, estimate: $1) },

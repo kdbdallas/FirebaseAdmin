@@ -8,6 +8,8 @@ final class QuotaBoard {
 
     init() {}
 
+    func clear() { byProperty = [:] }
+
     func update(propertyID: String, projectName: String, quota: PropertyQuota) {
         byProperty[propertyID] = (projectName, quota)
     }

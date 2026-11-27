@@ -55,7 +55,7 @@ struct AccountSwitcherMenu: View {
             presenting: confirmSignOut
         ) { account in
             Button("Sign Out", role: .destructive) {
-                Task { await store.remove(account.id) }
+                Task { await services.removeAccount(account.id) }
             }
         } message: { _ in
             Text("The saved sign-in is removed from this device and from your other devices using iCloud Keychain.")
