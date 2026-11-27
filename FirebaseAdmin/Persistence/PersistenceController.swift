@@ -17,6 +17,10 @@ enum PersistenceController {
     /// `syncAvailable` is false whenever the CloudKit-backed store could not be opened.
     static func makeContainerWithFallback(inMemory: Bool = false) -> (container: ModelContainer, syncAvailable: Bool) {
         if inMemory, let container = try? makeContainer(.memory) { return (container, false) }
+        // The .localOnly attempt deliberately opens the same default store file as .cloudKit (no
+        // distinct name/URL): local writes made while sync is unavailable then sync once CloudKit
+        // works again. If the file itself is the problem, the local attempt fails too and the
+        // chain falls through to in-memory.
         let attempts: [(Mode, Bool)] = [(.cloudKit, true), (.localOnly, false), (.memory, false)]
         for (mode, sync) in attempts {
             do {
