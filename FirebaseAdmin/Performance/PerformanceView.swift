@@ -104,7 +104,7 @@ struct PerformancePhaseView: View {
                                refreshError: refreshError, retry: retry)
                 .refreshable { await reload() }
         case let .failed(error):
-            ErrorStateView(error: error, retry: retry)
+            ErrorStateView(error: error, feature: ProjectSection.performance.feature, retry: retry)
         }
     }
 
@@ -318,7 +318,8 @@ struct PerformanceContent: View {
     }
 }
 
-private struct CostBanner: View {
+/// Free-tier warning row, shared by the Performance tab and the Usage screen.
+struct CostBanner: View {
     let message: String
     let over: Bool
 

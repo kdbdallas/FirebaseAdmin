@@ -63,7 +63,11 @@ struct UsageView: View {
     // MARK: - Sections
 
     private var monthSection: some View {
-        Section {
+        let summary = summary
+        return Section {
+            if let warning = summary.warning, let message = summary.warningMessage(policy: policy) {
+                CostBanner(message: message, over: warning.fractionOfFree > 1)
+            }
             if summary.rows.isEmpty {
                 Text("No BigQuery usage recorded this month.").foregroundStyle(.secondary)
             }

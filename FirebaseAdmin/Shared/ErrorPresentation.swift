@@ -9,7 +9,8 @@ struct ErrorPresentation: Equatable {
     /// Raw technical text (shown small and selectable) when `message` is a friendly summary.
     let detail: String?
 
-    init(_ e: GoogleAPIError, accountEmail: String) {
+    /// `feature` names what the section reads (e.g. "Analytics") in the no-access message.
+    init(_ e: GoogleAPIError, accountEmail: String, feature: String? = nil) {
         var actionTitle: String?
         var actionURL: URL?
         var detail: String?
@@ -22,7 +23,7 @@ struct ErrorPresentation: Equatable {
             if actionURL != nil { actionTitle = "Turn on in Cloud Console" }
         case .permissionDenied(let text):
             title = "No access"
-            message = "Your account \(accountEmail) doesn't have access to this on this project."
+            message = "Your account \(accountEmail) doesn't have access to \(feature ?? "this") on this project."
             detail = text
         case .unauthenticated:
             title = "Sign-in needed"

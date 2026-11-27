@@ -179,7 +179,12 @@ struct ComposeMessageView: View {
                     .foregroundStyle(.green).textSelection(.enabled)
             }
         case .failure(let error):
-            Section { ErrorStateView(error: error) { Task { await model.test() } }.frame(minHeight: 240) }
+            Section {
+                ErrorStateView(error: error, feature: ProjectSection.messaging.feature, retryTitle: model.retryTitle) {
+                    Task { await model.test() }
+                }
+                .frame(minHeight: 240)
+            }
         case nil:
             EmptyView()
         }

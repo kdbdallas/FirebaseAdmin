@@ -38,6 +38,13 @@ import Testing
         #expect(ErrorPresentation(.permissionDenied("x"), accountEmail: "a@b.co").message == "Your account a@b.co doesn't have access to this on this project.")
     }
 
+    @Test(arguments: ["Analytics", "Performance", "Crashes", "Messaging"])
+    func permissionDeniedNamesTheFeature(feature: String) {
+        let p = ErrorPresentation(.permissionDenied("x"), accountEmail: "tester", feature: feature)
+        #expect(p.message == "Your account tester doesn't have access to \(feature) on this project.")
+        #expect(p.detail == "x")
+    }
+
     @Test func unauthenticated() {
         let p = ErrorPresentation(.unauthenticated, accountEmail: "a@b.co")
         #expect(p.actionTitle == "Sign in again")

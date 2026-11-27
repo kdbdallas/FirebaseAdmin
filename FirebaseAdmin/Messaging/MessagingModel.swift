@@ -35,6 +35,10 @@ final class MessagingModel {
     /// Validation only: needs a valid draft but no acknowledgement, since nothing is delivered.
     var canTest: Bool { draft.problems().isEmpty && !isSending }
 
+    /// Label for the error's retry button, which always runs a validate-only test: after a
+    /// failed real send it must not read as if it sends again.
+    var retryTitle: String { lastWasValidation ? "Try again" : "Test again" }
+
     /// Opening the send sheet always starts unacknowledged.
     func beginConfirmation() { broadcastAcknowledged = false }
     /// Cancelling or dismissing the send sheet drops any acknowledgement.
@@ -77,7 +81,7 @@ final class MessagingModel {
         case .success(let name):
             log(snapshot, validateOnly: validateOnly, name: name, error: nil)
         case .failure(let error):
-            let p = ErrorPresentation(error, accountEmail: "this account")
+            let p = ErrorPresentation(error, accountEmail: "this account", feature: ProjectSection.messaging.feature)
             log(snapshot, validateOnly: validateOnly, name: nil, error: "\(p.title): \(p.message)")
         }
     }
@@ -106,5 +110,24 @@ final class MessagingModel {
             Logger(subsystem: "FirebaseAdmin", category: "Messaging").error("Saving topic failed: \(error)")
         }
         return true
+    }
+}
+
+/// Keeps the Messaging section's model, and so its draft, while the user switches sections.
+/// Another account or project gets a fresh model.
+@MainActor
+final class MessagingModelCache {
+    private var key: AppListKey?
+    private var current: MessagingModel?
+
+    init() {}
+
+    func model(accountID: String, projectID: String, make: () -> MessagingModel) -> MessagingModel {
+        let key = AppListKey(accountID: accountID, projectID: projectID)
+        if let current, self.key == key { return current }
+        let model = make()
+        self.key = key
+        current = model
+        return model
     }
 }

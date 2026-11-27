@@ -20,6 +20,20 @@ private func entry(_ key: String, _ month: String, _ bytes: Int64) -> UsageEntry
         #expect(s.rows[1].fractionOfFree == 1.5)
     }
 
+    /// Spec: at or above 80% of the free tier, the Usage screen shows a warning banner.
+    @Test func warnsForTheFullestRowAtOrAboveTheWarningShare() {
+        let below = UsageSummary.make(entries: [entry("billingAccounts/A", "2026-11", tib * 79 / 100)],
+                                      monthKey: "2026-11", policy: .init())
+        #expect(below.warning == nil)
+
+        let s = UsageSummary.make(entries: [entry("billingAccounts/A", "2026-11", tib * 8 / 10),
+                                            entry("sandbox:p", "2026-11", tib * 9 / 10),
+                                            entry("unknown:q", "2026-11", tib / 10)],
+                                  monthKey: "2026-11", policy: .init())
+        #expect(s.warning?.id == "sandbox:p")
+        #expect(s.warningMessage(policy: .init())?.hasPrefix("p (sandbox): This month: ") == true)
+    }
+
     @Test func labelsSandboxAndUnknownKeys() {
         let s = UsageSummary.make(entries: [entry("sandbox:demo", "2026-11", 10), entry("unknown:other", "2026-11", 5)],
                                   monthKey: "2026-11", policy: .init())

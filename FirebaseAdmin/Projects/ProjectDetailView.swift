@@ -25,6 +25,16 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What the section reads, as named in the no-access (403) message.
+    var feature: String {
+        switch self {
+        case .analytics: "Analytics"
+        case .performance: "Performance data in BigQuery"
+        case .crashes: "Crashlytics"
+        case .messaging: "Cloud Messaging"
+        }
+    }
+
     /// Sections that read the shared date range (Messaging doesn't).
     var usesDateRange: Bool { self != .messaging }
     /// Sections that use the shared app picker. Messaging sends per project; Analytics has its own
@@ -43,6 +53,8 @@ struct ProjectDetailView: View {
     @State private var section: ProjectSection = .analytics
     @State private var apps = LoadCoordinator<AppListKey, [ProjectApp]>()
     @State private var selectedAppID: String?
+    /// Outlives the section views, so a Messaging draft survives switching sections.
+    @State private var messaging = MessagingModelCache()
 
     init(project: FirebaseProject) {
         self.project = project
@@ -105,7 +117,7 @@ struct ProjectDetailView: View {
                 ProgressView("Loading apps…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let error):
-                ErrorStateView(error: error) { Task { await loadApps() } }
+                ErrorStateView(error: error, feature: "this project's apps") { Task { await loadApps() } }
             case .loaded(let list):
                 sectionBody(app: selectedApp(in: list), accountID: accountID)
                     // Defense in depth for Tasks 9–12: a section's state never outlives its
@@ -134,7 +146,7 @@ struct ProjectDetailView: View {
         case .crashes:
             CrashesView(project: project, app: app, range: range, accountID: accountID)
         case .messaging:
-            MessagingSectionView(project: project, accountID: accountID)
+            MessagingSectionView(project: project, accountID: accountID, cache: messaging)
         }
     }
 

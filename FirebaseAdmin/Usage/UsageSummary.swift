@@ -17,6 +17,14 @@ struct UsageSummary: Equatable {
     /// Sorted by bytes, largest first.
     let rows: [Row]
 
+    /// The fullest row at or above the policy's warning share of the free tier, if any.
+    let warning: Row?
+
+    /// Banner text for `warning`, worded like the Performance tab's banner.
+    func warningMessage(policy: CostPolicy) -> String? {
+        warning.map { "\($0.label): \(CostCopy.banner(fraction: $0.fractionOfFree, policy: policy))" }
+    }
+
     static func make(entries: [UsageEntry], monthKey: String, policy: CostPolicy) -> UsageSummary {
         var totals: [String: Int64] = [:]
         for entry in entries where entry.monthKey == monthKey {
@@ -32,7 +40,8 @@ struct UsageSummary: Equatable {
                        estimatedCostUSD: isSandbox ? 0 : CostGuard.costUSD(bytes: over, pricePerTiB: policy.pricePerTiB),
                        isSandbox: isSandbox)
         }
-        return UsageSummary(rows: rows.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) })
+        let sorted = rows.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }
+        return UsageSummary(rows: sorted, warning: sorted.first { $0.fractionOfFree >= policy.warnFraction })
     }
 
     private static let sandboxPrefix = "sandbox:"

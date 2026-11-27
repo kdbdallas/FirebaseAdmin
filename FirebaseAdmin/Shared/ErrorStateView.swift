@@ -4,6 +4,9 @@ import SwiftUI
 /// a link to the Cloud Console or a "Sign in again" button for the active account.
 struct ErrorStateView: View {
     let error: GoogleAPIError
+    /// What the section reads (e.g. "Analytics"), named in the no-access message.
+    let feature: String?
+    let retryTitle: String
     let retry: () -> Void
 
     @Environment(AppServices.self) private var services
@@ -11,14 +14,16 @@ struct ErrorStateView: View {
     @State private var isSigningIn = false
     @State private var signInError: String?
 
-    init(error: GoogleAPIError, retry: @escaping () -> Void) {
+    init(error: GoogleAPIError, feature: String? = nil, retryTitle: String = "Try again", retry: @escaping () -> Void) {
         self.error = error
+        self.feature = feature
+        self.retryTitle = retryTitle
         self.retry = retry
     }
 
     private var account: GoogleAccount? { services.accounts.activeAccount }
     private var presentation: ErrorPresentation {
-        ErrorPresentation(error, accountEmail: account?.email ?? "this account")
+        ErrorPresentation(error, accountEmail: account?.email ?? "this account", feature: feature)
     }
 
     var body: some View {
@@ -52,7 +57,7 @@ struct ErrorStateView: View {
                 Button(title) { openURL(url) }
                     .buttonStyle(.borderedProminent)
             }
-            Button("Try again", action: retry)
+            Button(retryTitle, action: retry)
                 .buttonStyle(.bordered)
         }
     }

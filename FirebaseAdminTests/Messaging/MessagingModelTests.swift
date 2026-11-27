@@ -78,6 +78,19 @@ import Testing
         #expect(log.contains { !$0.validateOnly && $0.errorText != nil })
         #expect(transport.requests.count == 2)
         #expect(m.lastResult == .failure(.permissionDenied("nope")))
+        #expect(log.contains { $0.errorText?.contains("doesn't have access to Cloud Messaging") == true })
+    }
+
+    /// The error's retry button runs a validate-only test, so after a failed real send it must
+    /// not read as if it sends again.
+    @Test func retryAfterAFailedSendIsLabelledAsATest() async throws {
+        let forbidden = Data(#"{"error":{"code":403,"message":"nope","status":"PERMISSION_DENIED"}}"#.utf8)
+        let (m, _, _) = try make([.response(status: 403, body: forbidden), .response(status: 403, body: forbidden)],
+                                 target: .token("tok"))
+        await m.test()
+        #expect(m.retryTitle == "Try again")
+        await m.send()
+        #expect(m.retryTitle == "Test again")
     }
 
     @Test func successResultAndValidateFlag() async throws {
@@ -95,5 +108,35 @@ import Testing
         await m.send(); await m.test()
         #expect(transport.requests.isEmpty)
         #expect(try ctx.fetch(FetchDescriptor<SentMessage>()).isEmpty)
+    }
+}
+
+@MainActor @Suite struct MessagingModelCacheTests {
+    private let context: ModelContext
+
+    init() throws { context = try inMemoryContext() }
+
+    private func make(projectID: String) -> MessagingModel {
+        let client = GoogleAPIClient(transport: StubTransport([]), tokens: FakeTokenProvider())
+        return MessagingModel(service: MessagingService(client: client), projectID: projectID, context: context)
+    }
+
+    @Test func keepsTheDraftAcrossSectionSwitches() {
+        let cache = MessagingModelCache()
+        let first = cache.model(accountID: "a", projectID: "p") { make(projectID: "p") }
+        first.draft.title = "Half written"
+        // Switching sections destroys the section view; coming back asks the cache again.
+        let again = cache.model(accountID: "a", projectID: "p") { make(projectID: "p") }
+        #expect(again === first)
+        #expect(again.draft.title == "Half written")
+    }
+
+    @Test func anotherProjectOrAccountStartsFresh() {
+        let cache = MessagingModelCache()
+        let first = cache.model(accountID: "a", projectID: "p") { make(projectID: "p") }
+        let otherProject = cache.model(accountID: "a", projectID: "q") { make(projectID: "q") }
+        #expect(otherProject !== first)
+        let otherAccount = cache.model(accountID: "b", projectID: "q") { make(projectID: "q") }
+        #expect(otherAccount !== otherProject)
     }
 }

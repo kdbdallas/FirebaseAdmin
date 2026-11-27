@@ -34,7 +34,7 @@ struct AnalyticsView: View {
         case .idle, .loading:
             ProgressView("Loading Analytics…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(error):
-            ErrorStateView(error: error) { Task { await loadLink() } }
+            ErrorStateView(error: error, feature: ProjectSection.analytics.feature) { Task { await loadLink() } }
         case let .loaded(link):
             if let link {
                 // The stream picker sits above the state switch so a failed or loading stream can
@@ -55,7 +55,7 @@ struct AnalyticsView: View {
         case .idle, .loading:
             ProgressView("Loading Analytics…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(error):
-            ErrorStateView(error: error) { Task { await loadOverview() } }
+            ErrorStateView(error: error, feature: ProjectSection.analytics.feature) { Task { await loadOverview() } }
         case let .loaded(overview):
             AnalyticsContent(overview: overview, refreshError: loader.overview.refreshError) {
                 Task { await loadOverview() }

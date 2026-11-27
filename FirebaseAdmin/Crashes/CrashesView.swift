@@ -36,7 +36,7 @@ struct CrashesView: View {
         case .idle, .loading:
             ProgressView("Loading crashes…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(error):
-            ErrorStateView(error: error) { Task { await load(app: app, key: key) } }
+            ErrorStateView(error: error, feature: ProjectSection.crashes.feature) { Task { await load(app: app, key: key) } }
         case let .loaded(summary):
             CrashesContent(summary: summary, refreshError: loader.summary.refreshError,
                            retry: { Task { await load(app: app, key: key) } }) { issue in
