@@ -110,6 +110,10 @@ private struct PreviewTransport: HTTPTransport {
                    "streamMappings": [["app": "projects/\(projectID)/apps/\(PreviewData.apps[0].id)", "streamId": "1001"],
                                       ["app": "projects/\(projectID)/apps/\(PreviewData.apps[1].id)", "streamId": "1002"]]]
                 : [String: Any]()
+        } else if path.hasSuffix("/messages:send") {
+            // Never reaches Google: a fake message name so the composer can be inspected offline.
+            let projectID = url.pathComponents.dropLast().last ?? ""
+            body = ["name": "projects/\(projectID)/messages/0:1700000000000000%preview"]
         } else if path.hasSuffix(":runReport") {
             body = Self.runReport(request.httpBody)
         } else {

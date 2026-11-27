@@ -132,8 +132,7 @@ struct ProjectDetailView: View {
             SectionPlaceholder(section: .crashes, project: project, app: app, range: range,
                                accountID: accountID, refresh: loadApps)
         case .messaging:
-            SectionPlaceholder(section: .messaging, project: project, app: app, range: range,
-                               accountID: accountID, refresh: loadApps)
+            MessagingSectionView(project: project, accountID: accountID)
         }
     }
 

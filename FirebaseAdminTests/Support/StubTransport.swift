@@ -13,7 +13,12 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
     private var queue: [Reply]
     private var recorded: [URLRequest] = []
 
-    init(_ replies: [Reply] = []) { queue = replies }
+    private let delay: Duration?
+
+    init(_ replies: [Reply] = [], delay: Duration? = nil) {
+        queue = replies
+        self.delay = delay
+    }
 
     var requests: [URLRequest] { lock.withLock { recorded } }
 
@@ -22,6 +27,7 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
             recorded.append(request)
             return queue.isEmpty ? .response(status: 200, body: Data("{}".utf8)) : queue.removeFirst()
         }
+        if let delay { try await Task.sleep(for: delay) }
         switch reply {
         case let .response(status, body):
             let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
