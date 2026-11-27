@@ -10,9 +10,9 @@ Sample data (launch a Debug build with `-PreviewData`).
 | --- | --- | --- |
 | ![Project list](docs/screenshots/iphone-projects.png) | ![Performance](docs/screenshots/iphone-performance.png) | ![Crashes](docs/screenshots/iphone-crashes.png) |
 
-![iPad split view](docs/screenshots/ipad-landscape.png)
+<img src="docs/screenshots/ipad-landscape.png" alt="iPad split view" width="640">
 
-![Usage and BigQuery warning](docs/screenshots/usage-warning.png)
+<img src="docs/screenshots/iphone-usage.png" alt="Usage screen with BigQuery ledger" width="280">
 
 ## How cost tracking works
 
