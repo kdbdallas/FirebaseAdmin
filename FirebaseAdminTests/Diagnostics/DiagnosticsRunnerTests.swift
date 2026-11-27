@@ -1,0 +1,134 @@
+import Foundation
+import Testing
+@testable import FirebaseAdmin
+
+/// Routes by URL substring so tests do not depend on request order.
+private final class RoutingTransport: HTTPTransport, @unchecked Sendable {
+    struct Route { var contains: String; var status: Int; var body: String }
+
+    private let lock = NSLock()
+    private var routes: [Route]
+    private var recorded: [URLRequest] = []
+
+    init(_ routes: [Route]) { self.routes = routes }
+
+    var requests: [URLRequest] { lock.withLock { recorded } }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = request.url!.absoluteString
+        let route: Route = lock.withLock {
+            recorded.append(request)
+            return routes.first { url.contains($0.contains) } ?? Route(contains: "", status: 200, body: "{}")
+        }
+        let http = HTTPURLResponse(url: request.url!, statusCode: route.status, httpVersion: nil, headerFields: nil)!
+        return (Data(route.body.utf8), http)
+    }
+}
+
+private let okRoutes: [RoutingTransport.Route] = [
+    .init(contains: "/iosApps", status: 200,
+          body: #"{"apps":[{"appId":"1:123:ios:abc","displayName":"App","bundleId":"com.example.app"}]}"#),
+    .init(contains: "/androidApps", status: 200, body: "{}"),
+    .init(contains: "analyticsDetails", status: 200,
+          body: #"{"analyticsProperty":{"id":"properties/999"},"streamMappings":[]}"#),
+    .init(contains: ":runReport", status: 200, body: #"{"rows":[{"metricValues":[{"value":"5"}]}]}"#),
+    .init(contains: "topIssues", status: 200, body: #"{"issues":[]}"#),
+    .init(contains: ":send", status: 200, body: #"{"name":"projects/p/messages/validate"}"#),
+    .init(contains: "billingInfo", status: 200,
+          body: #"{"billingEnabled":true,"billingAccountName":"billingAccounts/ABC"}"#),
+    .init(contains: "/tables/events", status: 200,
+          body: #"{"timePartitioning":{"type":"DAY","field":"event_timestamp"},"schema":{"fields":[{"name":"event_name"},{"name":"duration"}]}}"#),
+    .init(contains: "/tables", status: 200, body: #"{"tables":[{"tableReference":{"tableId":"events"}}]}"#),
+]
+
+private func makeRunner(_ transport: RoutingTransport) -> (DiagnosticsRunner, URL) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("diag-\(UUID().uuidString)")
+    let runner = DiagnosticsRunner(
+        makeClient: { modes in
+            GoogleAPIClient(transport: transport, tokens: FakeTokenProvider(), quotaModes: modes)
+        },
+        outputDirectory: dir)
+    return (runner, dir)
+}
+
+private let project = FirebaseProject(id: "demo-notification-token", number: "123", displayName: "Demo")
+
+@Suite struct DiagnosticsRunnerTests {
+    @Test func allEndpointsPass() async throws {
+        let transport = RoutingTransport(okRoutes)
+        let (runner, dir) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+
+        #expect(checks.map(\.id) == [
+            "management", "analytics", "crashlytics-default", "crashlytics-targetProject",
+            "fcm", "billing", "bigquery",
+        ])
+        for check in checks {
+            guard case .passed = check.outcome else {
+                Issue.record("\(check.id) did not pass: \(check.outcome)")
+                continue
+            }
+        }
+        if case let .passed(summary) = checks.last?.outcome {
+            #expect(summary.contains("event_timestamp"))
+            #expect(summary.contains("event_name"))
+        }
+
+        // validate_only must always be true for FCM.
+        let fcm = try #require(transport.requests.first { $0.url!.absoluteString.contains(":send") })
+        let body = try #require(fcm.httpBody)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["validate_only"] as? Bool == true)
+
+        // Only the second crashlytics call carries the user-project header.
+        let crash = transport.requests.filter { $0.url!.absoluteString.contains("topIssues") }
+        #expect(crash.count == 2)
+        #expect(crash[0].value(forHTTPHeaderField: "x-goog-user-project") == nil)
+        #expect(crash[1].value(forHTTPHeaderField: "x-goog-user-project") == "demo-notification-token")
+        #expect(crash[0].url!.absoluteString.contains("projects/123/apps/1:123:ios:abc/reports/topIssues"))
+
+        // Raw bodies are saved for fixture capture.
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("analytics.json").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("fcm.json").path))
+    }
+
+    @Test func disabledAnalyticsFailsButOthersStillRun() async throws {
+        let disabled = """
+        {"error":{"code":403,"message":"API disabled","status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED","metadata":{"service":"analyticsdata.googleapis.com"}}]}}
+        """
+        let transport = RoutingTransport([.init(contains: ":runReport", status: 403, body: disabled)] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+
+        guard case let .failed(message) = checks.first(where: { $0.id == "analytics" })?.outcome else {
+            Issue.record("analytics should fail"); return
+        }
+        #expect(message.contains("analyticsdata.googleapis.com"))
+        for check in checks where check.id != "analytics" {
+            guard case .passed = check.outcome else {
+                Issue.record("\(check.id) should still pass: \(check.outcome)"); continue
+            }
+        }
+    }
+
+    @Test func noAppsFailsBothCrashlyticsChecks() async {
+        let transport = RoutingTransport([
+            .init(contains: "/iosApps", status: 200, body: "{}"),
+            .init(contains: "/androidApps", status: 200, body: "{}"),
+        ] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        for id in ["crashlytics-default", "crashlytics-targetProject"] {
+            #expect(checks.first { $0.id == id }?.outcome == .failed("No apps in this project"))
+        }
+    }
+
+    @Test func missingPerformanceExportPasses() async {
+        let transport = RoutingTransport([
+            .init(contains: "firebase_performance", status: 404, body: #"{"error":{"code":404,"message":"Not found: Dataset","status":"NOT_FOUND"}}"#),
+        ] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        #expect(checks.last?.outcome == .passed("Performance export not enabled"))
+    }
+}
