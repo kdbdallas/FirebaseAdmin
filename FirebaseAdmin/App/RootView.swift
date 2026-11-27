@@ -1,73 +1,71 @@
+import OSLog
+import SwiftData
 import SwiftUI
 
-/// Temporary spike screen: replaced when the real navigation lands.
+/// App shell: the project sidebar and the selected project's detail, or the configuration
+/// message when the Google client ID is missing.
 struct RootView: View {
+    var syncAvailable = true
+
     @Environment(AppServices.self) private var services
-    @State private var projects: [FirebaseProject] = []
-    @State private var search = ""
-    @State private var errorMessage: String?
-    @State private var isLoadingProjects = false
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var model = ProjectListModel()
+    @State private var selection: SidebarItem?
 
     var body: some View {
-        NavigationStack {
+        Group {
             if let message = services.configurationError {
-                ContentUnavailableView("Not configured", systemImage: "key.slash", description: Text(message))
+                NavigationStack {
+                    ContentUnavailableView("Not configured", systemImage: "key.slash", description: Text(message))
+                }
             } else {
-                content
+                shell
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            // Picks up accounts that arrived (or left) through iCloud Keychain, and merges
+            // duplicates that CloudKit sync brought in.
+            services.accounts.reloadFromStore()
+            do { try Deduplicator.run(in: context) } catch {
+                Logger(subsystem: "FirebaseAdmin", category: "Persistence").error("Deduplication failed: \(error)")
             }
         }
     }
 
-    private var content: some View {
-        List {
-            Section("Accounts") {
-                ForEach(services.accounts.accounts) { account in
-                    Button {
-                        services.accounts.setActive(account.id)
-                    } label: {
-                        HStack {
-                            Text(account.email)
-                            Spacer()
-                            if account.id == services.accounts.activeAccountID { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-                Button("Add account") {
-                    Task {
-                        do { _ = try await services.accounts.addAccount() } catch AuthError.cancelled {} catch {
-                            errorMessage = String(describing: error)
-                        }
-                    }
-                }
-            }
-            if let errorMessage {
-                Section { Text(errorMessage).foregroundStyle(.red) }
-            }
-            if services.accounts.activeAccountID != nil {
-                Section("Projects") {
-                    if isLoadingProjects { ProgressView() }
-                    ForEach(ProjectSearch.filter(projects, query: search)) { project in
-                        NavigationLink(project.displayName) { DiagnosticsView(project: project) }
-                    }
-                }
+    private var shell: some View {
+        NavigationSplitView {
+            ProjectListView(model: model, selection: $selection, syncAvailable: syncAvailable)
+        } detail: {
+            NavigationStack {
+                detail
             }
         }
-        .navigationTitle("Firebase Admin")
-        .searchable(text: $search)
-        .task(id: services.accounts.activeAccountID) { await loadProjects() }
+        .onChange(of: services.accounts.activeAccountID) { selection = nil }
     }
 
-    private func loadProjects() async {
-        projects = []
-        guard let management = services.management else { return }
-        isLoadingProjects = true
-        defer { isLoadingProjects = false }
-        do {
-            projects = try await management.listProjects()
-            errorMessage = nil
-        } catch is CancellationError {
-        } catch {
-            errorMessage = DiagnosticsRunner.describe(error)
+    @ViewBuilder private var detail: some View {
+        if let selection, let accountID = services.accounts.activeAccountID {
+            // Resolve only against the active account's list, so a selection can never show a
+            // project from the previous account.
+            if model.accountID == accountID, let project = model.project(id: selection.projectID) {
+                ProjectDetailView(project: project)
+                    .id(DetailIdentity(accountID: accountID, projectID: project.id))
+            } else if model.accountID == accountID, !model.projects.isLoading {
+                ContentUnavailableView("Project unavailable", systemImage: "questionmark.folder",
+                                       description: Text("This project isn't in the account's project list."))
+            } else {
+                ProgressView()
+            }
+        } else {
+            ContentUnavailableView("Select a project", systemImage: "sidebar.left",
+                                   description: Text("Choose a Firebase project from the list."))
         }
     }
+}
+
+private struct DetailIdentity: Hashable {
+    let accountID: String
+    let projectID: String
 }

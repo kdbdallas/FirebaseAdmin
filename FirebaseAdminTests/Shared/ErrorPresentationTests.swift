@@ -1,0 +1,57 @@
+import Foundation
+import Testing
+@testable import FirebaseAdmin
+
+@Suite struct ErrorPresentationTests {
+    @Test func serviceDisabled() {
+        let p = ErrorPresentation(.serviceDisabled(service: "bigquery.googleapis.com", activationURL: URL(string: "https://e")), accountEmail: "a@b.co")
+        #expect(p.title == "BigQuery API isn't turned on")
+        #expect(p.actionTitle == "Turn on in Cloud Console")
+        #expect(p.actionURL == URL(string: "https://e"))
+    }
+
+    @Test(arguments: [
+        ("analyticsdata.googleapis.com", "Google Analytics Data API"),
+        ("firebasecrashlytics.googleapis.com", "Firebase Crashlytics API"),
+        ("fcm.googleapis.com", "Firebase Cloud Messaging API"),
+        ("bigquery.googleapis.com", "BigQuery API"),
+        ("firebase.googleapis.com", "Firebase Management API"),
+        ("cloudbilling.googleapis.com", "Cloud Billing API"),
+    ])
+    func serviceNamesMapFromHosts(host: String, name: String) {
+        let p = ErrorPresentation(.serviceDisabled(service: host, activationURL: nil), accountEmail: "a@b.co")
+        #expect(p.title == "\(name) isn't turned on")
+    }
+
+    @Test func serviceDisabledWithoutURLFallsBackToAPILibrary() {
+        let p = ErrorPresentation(.serviceDisabled(service: "fcm.googleapis.com", activationURL: nil), accountEmail: "a@b.co")
+        #expect(p.actionTitle == "Turn on in Cloud Console")
+        #expect(p.actionURL == URL(string: "https://console.cloud.google.com/apis/library/fcm.googleapis.com"))
+    }
+
+    @Test func unknownServiceUsesItsHostName() {
+        let p = ErrorPresentation(.serviceDisabled(service: "example.googleapis.com", activationURL: nil), accountEmail: "a@b.co")
+        #expect(p.title == "example.googleapis.com isn't turned on")
+    }
+
+    @Test func permissionDenied() {
+        #expect(ErrorPresentation(.permissionDenied("x"), accountEmail: "a@b.co").message == "Your account a@b.co doesn't have access to this on this project.")
+    }
+
+    @Test func unauthenticated() {
+        let p = ErrorPresentation(.unauthenticated, accountEmail: "a@b.co")
+        #expect(p.actionTitle == "Sign in again")
+        #expect(p.actionURL == nil)
+    }
+
+    @Test func networkKeepsTheRawDetail() {
+        let p = ErrorPresentation(.network("offline"), accountEmail: "a@b.co")
+        #expect(p.actionTitle == nil)
+        #expect(p.detail == "offline")
+    }
+
+    @Test func googleMessagesAreShown() {
+        #expect(ErrorPresentation(.notFound("Project gone"), accountEmail: "a@b.co").message == "Project gone")
+        #expect(ErrorPresentation(.server(status: 503, message: "Backend down"), accountEmail: "a@b.co").message == "Backend down")
+    }
+}

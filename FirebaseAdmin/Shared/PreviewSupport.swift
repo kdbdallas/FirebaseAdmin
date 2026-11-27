@@ -1,0 +1,112 @@
+#if DEBUG
+import Foundation
+import SwiftData
+
+/// Sample accounts, projects and apps for SwiftUI previews and the `-PreviewData` launch
+/// argument (Debug builds only), so the shell can be inspected without signing in.
+enum PreviewData {
+    static let accounts: [GoogleAccount] = [
+        GoogleAccount(id: "preview-1", email: "alex@example.com", name: "Alex", pictureURL: nil),
+        GoogleAccount(id: "preview-2", email: "work@example.com", name: "Work", pictureURL: nil),
+    ]
+
+    static let projects: [FirebaseProject] = [
+        FirebaseProject(id: "northwind-notification-token", number: "100000000001", displayName: "Northwind Notification Token"),
+        FirebaseProject(id: "contoso-notification-token", number: "100000000002", displayName: "Contoso Notification Token"),
+        FirebaseProject(id: "acme-shop-prod", number: "100000000003", displayName: "Acme Shop"),
+        FirebaseProject(id: "acme-shop-staging", number: "100000000004", displayName: "Acme Shop (Staging)"),
+        FirebaseProject(id: "field-notes-1a2b3", number: "100000000005", displayName: "Field Notes"),
+        FirebaseProject(id: "recipe-box-9f8e7", number: "100000000006", displayName: "Recipe Box"),
+    ]
+
+    static let apps: [ProjectApp] = [
+        ProjectApp(id: "1:100000000001:ios:abc", displayName: "Northwind", identifier: "com.example.northwind", platform: .ios),
+        ProjectApp(id: "1:100000000001:android:def", displayName: "Northwind", identifier: "com.example.northwind", platform: .android),
+    ]
+
+    /// Services with two signed-in accounts (the second one needing sign-in) that answer
+    /// Firebase Management requests from the sample data above.
+    @MainActor static func services(signedIn: Bool = true) -> AppServices {
+        let suite = "FirebaseAdmin.preview"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        let store = PreviewSecureStore(signedIn ? accounts : [])
+        let accountStore = AccountStore(store: store, endpoint: PreviewTokenEndpoint(),
+                                        authenticator: PreviewAuthenticator(),
+                                        config: OAuthConfig(clientID: "preview.apps.googleusercontent.com"),
+                                        defaults: defaults)
+        if signedIn { accountStore.markNeedsSignIn(accounts[1].id) }
+        return AppServices(accounts: accountStore, transport: PreviewTransport(), defaults: defaults)
+    }
+
+    /// In-memory store with one favorite and one recent project for the first account.
+    @MainActor static func container() -> ModelContainer {
+        // In-memory creation with a fixed schema cannot reasonably fail.
+        let container = try! PersistenceController.makeContainer(.memory)
+        let context = container.mainContext
+        context.insert(FavoriteProject(accountEmail: accounts[0].email, projectID: projects[0].id,
+                                       displayName: projects[0].displayName))
+        context.insert(RecentProject(accountEmail: accounts[0].email, projectID: projects[2].id,
+                                     displayName: projects[2].displayName, lastSection: "crashes"))
+        try? context.save()
+        return container
+    }
+}
+
+private final class PreviewSecureStore: SecureStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String: StoredAccount]
+
+    init(_ accounts: [GoogleAccount]) {
+        items = Dictionary(uniqueKeysWithValues: accounts.map {
+            ($0.id, StoredAccount(account: $0, refreshToken: "preview-refresh"))
+        })
+    }
+
+    func loadAll() throws -> [StoredAccount] { lock.withLock { Array(items.values) } }
+    func save(_ a: StoredAccount) throws { lock.withLock { items[a.account.id] = a } }
+    func delete(id: String) throws { lock.withLock { _ = items.removeValue(forKey: id) } }
+}
+
+private struct PreviewTokenEndpoint: TokenEndpointing {
+    func exchange(code: String, verifier: String, config: OAuthConfig) async throws -> TokenResponse {
+        throw AuthError.cancelled
+    }
+    func refresh(refreshToken: String, config: OAuthConfig) async throws -> TokenResponse {
+        TokenResponse(accessToken: "preview", expiresIn: 3600, refreshToken: nil, idToken: nil)
+    }
+    func revoke(token: String) async {}
+}
+
+private struct PreviewAuthenticator: WebAuthenticating {
+    func authenticate(url: URL, callbackScheme: String) async throws -> URL { throw AuthError.cancelled }
+}
+
+/// Answers Firebase Management API calls from `PreviewData`.
+private struct PreviewTransport: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await Task.sleep(for: .milliseconds(300))
+        let url = request.url!
+        let path = url.path()
+        let body: Any
+        if path.hasSuffix("/projects") {
+            body = ["results": PreviewData.projects.map {
+                ["projectId": $0.id, "projectNumber": $0.number, "displayName": $0.displayName]
+            }]
+        } else if path.hasSuffix("/iosApps") || path.hasSuffix("/androidApps") {
+            let platform: AppPlatform = path.hasSuffix("/iosApps") ? .ios : .android
+            let projectID = url.pathComponents.dropLast().last ?? ""
+            let number = PreviewData.projects.first { $0.id == projectID }?.number ?? "-"
+            let apps = PreviewData.apps.filter { $0.platform == platform && $0.id.contains(":\(number):") }
+            body = ["apps": apps.map {
+                ["appId": $0.id, "displayName": $0.displayName,
+                 platform == .ios ? "bundleId" : "packageName": $0.identifier]
+            }]
+        } else {
+            body = [String: Any]()
+        }
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+}
+#endif
