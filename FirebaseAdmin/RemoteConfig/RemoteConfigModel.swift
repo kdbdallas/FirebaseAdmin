@@ -35,9 +35,9 @@ final class RemoteConfigModel {
     private(set) var review: RemoteConfigReview = .closed
     private(set) var conflictNotice = false
     private(set) var lastPublishedVersion: String?
-    /// True when the last publish attempt ended without a reply from Google, so it may have landed.
     /// Bumped when a refresh leaves no edits because the console already holds every one of them.
     private(set) var alreadyLiveCount = 0
+    /// True when the last publish attempt ended without a reply from Google, so it may have landed.
     private(set) var publishOutcomeUnknown = false
 
     /// Exactly what the last successful validation checked; Publish sends this body and only while
