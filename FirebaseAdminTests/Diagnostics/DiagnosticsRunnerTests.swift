@@ -211,6 +211,18 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
         #expect(checks.last?.outcome == .passed("Performance export not enabled"))
     }
 
+    @Test func missingRemoteConfigTemplatePassesWithZeroParameters() async {
+        let transport = RoutingTransport([
+            .init(contains: "/remoteConfig", status: 404, body: #"{"error":{"code":404,"message":"Not found","status":"NOT_FOUND"}}"#),
+        ] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        guard case let .passed(summary) = checks.first(where: { $0.id == "remote-config" })?.outcome else {
+            Issue.record("remote-config should pass on 404"); return
+        }
+        #expect(summary.contains("0 parameter(s)"))
+    }
+
     @Test func billingFailureShowsReason() async {
         let transport = RoutingTransport([
             .init(contains: "billingInfo", status: 403,

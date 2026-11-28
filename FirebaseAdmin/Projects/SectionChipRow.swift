@@ -33,6 +33,7 @@ struct SectionChipRow: View {
         } label: {
             Label(section.label, systemImage: section.systemImage)
                 .font(.subheadline.weight(.medium))
+                .lineLimit(1)
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
