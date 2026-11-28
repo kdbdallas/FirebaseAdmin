@@ -96,6 +96,7 @@ import Testing
     @Test(arguments: [
         (RemoteConfigValueType.boolean, "true", true), (.boolean, "false", true), (.boolean, "True", false), (.boolean, "1", false),
         (.number, "3", true), (.number, "-2.5", true), (.number, " 4 ", true), (.number, "abc", false), (.number, "", false),
+        (.number, "nan", false), (.number, "inf", false), (.number, "infinity", false), (.number, "0x10", false),
         (.json, "{\"a\":1}", true), (.json, "[1]", true), (.json, "\"s\"", true), (.json, "{a:1}", false),
         (.string, "anything", true),
     ])

@@ -11,7 +11,11 @@ enum RemoteConfigValueType: String, Sendable {
         switch self {
         case .string: return true
         case .boolean: return text == "true" || text == "false"
-        case .number: return Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
+        case .number:
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Double() also accepts "nan", "inf" and hex floats, which the SDK cannot parse.
+            guard !trimmed.localizedCaseInsensitiveContains("x"), let d = Double(trimmed) else { return false }
+            return d.isFinite
         case .json:
             guard let data = text.data(using: .utf8) else { return false }
             return (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil
