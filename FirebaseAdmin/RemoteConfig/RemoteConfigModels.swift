@@ -17,8 +17,7 @@ enum RemoteConfigValueType: String, Sendable {
             guard !trimmed.localizedCaseInsensitiveContains("x"), let d = Double(trimmed) else { return false }
             return d.isFinite
         case .json:
-            guard let data = text.data(using: .utf8) else { return false }
-            return (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil
+            return JSONText.problem(in: text) == nil
         }
     }
 }

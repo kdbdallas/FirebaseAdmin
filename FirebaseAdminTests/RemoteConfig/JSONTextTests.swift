@@ -89,3 +89,33 @@ import Testing
         #expect(JSONText.diffPair(old: .inAppDefault, new: .inAppDefault) == nil)
     }
 }
+
+@Suite struct JSONTextProblemTests {
+    @Test(arguments: [#"{"a":1,}"#, "[1,2,]", "{\"a\":[1, \n ]}"])
+    func trailingCommasAreInvalid(text: String) {
+        #expect(!RemoteConfigValueType.json.accepts(text))
+        #expect(JSONText.problem(in: text)?.contains("extra comma") == true)
+    }
+
+    @Test(arguments: [#"{"a":",}"}"#, #"["x,]"]"#, #"{"a":"“curly” — fine inside text"}"#])
+    func punctuationInsideStringsIsFine(text: String) {
+        #expect(RemoteConfigValueType.json.accepts(text))
+        #expect(JSONText.problem(in: text) == nil)
+    }
+
+    @Test func namesTheStrayCharacterAndItsLine() {
+        #expect(JSONText.problem(in: "{\n  “a”: 1\n}") == "Line 2: “ (U+201C) isn't allowed outside quotes.")
+        #expect(JSONText.problem(in: "{\n  \"a\": 1,\n\u{00A0}\"b\": 2\n}")
+            == "Line 3: an invisible character (U+00A0) isn't allowed outside quotes.")
+        #expect(JSONText.problem(in: "{\"a\": 1.\n}") != nil)
+    }
+
+    @Test func otherMistakesUseTheParsersReason() {
+        let problem = JSONText.problem(in: "{\n  \"a\": 1\n  \"b\": 2\n}")
+        #expect(problem?.contains("line 3") == true)
+    }
+
+    @Test func reportsTheTrailingCommaLine() {
+        #expect(JSONText.problem(in: "{\n  \"a\": 1,\n}") == "Line 2: extra comma before }.")
+    }
+}

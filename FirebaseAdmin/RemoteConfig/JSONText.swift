@@ -10,6 +10,48 @@ enum JSONText {
         case gap
     }
 
+    /// Why the text isn't valid JSON, pointing at the spot where possible; nil when it is valid.
+    /// Stricter than `JSONSerialization`, which lets a comma trail the last item.
+    static func problem(in text: String) -> String? {
+        let punctuation = Set(" \t\r\n{}[]:,\"".unicodeScalars)
+        let literals = Set("0123456789-+.eEtruefalsn".unicodeScalars)
+        var line = 1
+        var inString = false
+        var escaped = false
+        var commaLine: Int? // set while a comma is the last thing outside whitespace
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" { line += 1 }
+            if inString {
+                if escaped { escaped = false }
+                else if scalar == "\\" { escaped = true }
+                else if scalar == "\"" { inString = false }
+                continue
+            }
+            guard punctuation.contains(scalar) || literals.contains(scalar) else {
+                let code = String(format: "U+%04X", scalar.value)
+                let invisible = scalar.properties.isWhitespace || scalar.properties.generalCategory == .format
+                    || scalar.properties.generalCategory == .control
+                let name = invisible ? "an invisible character (\(code))" : "\(scalar) (\(code))"
+                return "Line \(line): \(name) isn't allowed outside quotes."
+            }
+            switch scalar {
+            case " ", "\t", "\r", "\n": continue
+            case ",": commaLine = line
+            case "}", "]":
+                if let commaLine { return "Line \(commaLine): extra comma before \(scalar)." }
+            default:
+                commaLine = nil
+                if scalar == "\"" { inString = true }
+            }
+        }
+        do {
+            _ = try JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed)
+            return nil
+        } catch {
+            return (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
+        }
+    }
+
     /// Indented, one key or element per line; nil when the text isn't valid JSON.
     static func pretty(_ text: String) -> String? { reformat(text, indented: true) }
 

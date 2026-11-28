@@ -165,7 +165,7 @@ private struct ValueEditor: View {
             invalidMessage("Not a valid number")
         case .json:
             jsonField("JSON")
-            invalidMessage("Not valid JSON")
+            invalidMessage(JSONText.problem(in: text).map { "Not valid JSON. \($0)" } ?? "Not valid JSON")
         case .string:
             if showsJSON {
                 jsonField("Value")
