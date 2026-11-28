@@ -176,10 +176,7 @@ private struct ValueEditor: View {
     }
 
     private func jsonField(_ title: String) -> some View {
-        TextField(title, text: textBinding, axis: .vertical)
-            .font(.callout.monospaced())
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+        CodeEditor(title: title, text: textBinding)
     }
 
     @ViewBuilder private func invalidMessage(_ message: String) -> some View {
