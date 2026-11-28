@@ -4,6 +4,66 @@ enum CrashReport: String, Sendable {
     case topIssues, topVersions, topOperatingSystems, topAppleDevices, topAndroidDevices
 }
 
+/// A dimension the Crashes list can be filtered by.
+enum CrashFilterRow: CaseIterable, Hashable, Sendable {
+    case versions, devices, operatingSystems
+
+    var title: String {
+        switch self {
+        case .versions: "Versions"
+        case .devices: "Devices"
+        case .operatingSystems: "OS"
+        }
+    }
+
+    /// The Crashlytics query parameter that filters by this row.
+    var parameter: String {
+        switch self {
+        case .versions: "filter.version.display_names"
+        case .devices: "filter.device.display_names"
+        case .operatingSystems: "filter.operating_system.display_names"
+        }
+    }
+}
+
+/// A selectable value: what is shown, and the names Crashlytics filters on. A device's marketing
+/// name can cover several models.
+struct CrashFilterValue: Hashable, Sendable {
+    let label: String
+    /// Sorted.
+    let apiValues: [String]
+}
+
+struct CrashFilterOption: Identifiable, Equatable, Sendable {
+    let value: CrashFilterValue
+    /// Events; nil when it isn't known for the current filters.
+    var count: Int?
+    var id: String { value.label }
+}
+
+/// At most one selected value per row; rows combine with AND.
+struct CrashFilters: Hashable, Sendable {
+    private var selected: [CrashFilterRow: CrashFilterValue] = [:]
+
+    subscript(row: CrashFilterRow) -> CrashFilterValue? {
+        get { selected[row] }
+        set { selected[row] = newValue }
+    }
+
+    var isEmpty: Bool { selected.isEmpty }
+
+    func removing(_ row: CrashFilterRow) -> CrashFilters {
+        var copy = self
+        copy[row] = nil
+        return copy
+    }
+
+    /// The selected names, in row order.
+    var summary: String {
+        CrashFilterRow.allCases.compactMap { self[$0]?.label }.joined(separator: " · ")
+    }
+}
+
 struct CrashIssue: Identifiable, Sendable, Hashable {
     enum ErrorType: String, Sendable {
         case fatal = "FATAL", nonFatal = "NON_FATAL", anr = "ANR", unknown
