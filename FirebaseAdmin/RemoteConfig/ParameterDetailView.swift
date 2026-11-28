@@ -1,0 +1,210 @@
+import SwiftUI
+
+/// Editors for one parameter's default and conditional values.
+struct ParameterDetailView: View {
+    let model: RemoteConfigModel
+    let parameterKey: String
+
+    private var template: RemoteConfigTemplate? { model.templates.state.value }
+    private var parameter: RemoteConfigParameter? { template?.parameters.first { $0.key == parameterKey } }
+    private var hasEdits: Bool { model.edits.keys.contains { $0.parameterKey == parameterKey } }
+
+    var body: some View {
+        Group {
+            if let parameter {
+                Form {
+                    if let description = parameter.description, !description.isEmpty {
+                        Section { Text(description).foregroundStyle(.secondary) }
+                    }
+                    Section {
+                        valueRow(parameter, condition: nil, current: parameter.defaultValue)
+                    } header: {
+                        Text("Default")
+                    }
+                    ForEach(parameter.conditionalValues, id: \.condition) { conditional in
+                        Section {
+                            valueRow(parameter, condition: conditional.condition, current: conditional.value)
+                        } header: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color(remoteConfigTag: template?.conditions.first { $0.name == conditional.condition }?.tagColor))
+                                    .frame(width: 10, height: 10)
+                                    .accessibilityHidden(true)
+                                Text(conditional.condition)
+                            }
+                        }
+                    }
+                }
+                .scrollDismissesKeyboard(.interactively)
+            } else {
+                ContentUnavailableView("Parameter not found", systemImage: "questionmark.folder",
+                                       description: Text("It may have been removed in the console."))
+            }
+        }
+        .navigationTitle(parameterKey)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if hasEdits {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Revert") { model.revert(parameterKey: parameterKey) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func valueRow(_ parameter: RemoteConfigParameter, condition: String?,
+                                       current: RemoteConfigValue?) -> some View {
+        let slot = RemoteConfigSlot(parameterKey: parameter.key, condition: condition)
+        if let current {
+            ValueEditor(model: model, slot: slot, valueType: parameter.valueType, current: current)
+        } else {
+            Text("No default value").foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ValueEditor: View {
+    let model: RemoteConfigModel
+    let slot: RemoteConfigSlot
+    let valueType: RemoteConfigValueType
+    let current: RemoteConfigValue
+
+    /// What the user last typed, valid or not.
+    @State private var text: String
+
+    init(model: RemoteConfigModel, slot: RemoteConfigSlot, valueType: RemoteConfigValueType, current: RemoteConfigValue) {
+        self.model = model
+        self.slot = slot
+        self.valueType = valueType
+        self.current = current
+        let effective = model.edit(for: slot)?.new ?? current
+        _text = State(initialValue: { if case .value(let s) = effective { s } else { "" } }())
+    }
+
+    private var edit: RemoteConfigEdit? { model.edit(for: slot) }
+    private var effective: RemoteConfigValue { edit?.new ?? current }
+
+    /// The text that would be staged: numbers ignore surrounding whitespace.
+    private func staged(_ text: String) -> String {
+        valueType == .number ? text.trimmingCharacters(in: .whitespacesAndNewlines) : text
+    }
+
+    private var isValid: Bool { valueType.accepts(staged(text)) }
+
+    var body: some View {
+        if case .managed(let manager) = effective {
+            Text(manager.label).foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Use in-app default", isOn: Binding(get: { effective == .inAppDefault }, set: { setInAppDefault($0) }))
+                if effective != .inAppDefault {
+                    editor
+                }
+                if case .changed? = edit?.conflict {
+                    conflictLabel("Changed in the console. Review before publishing.")
+                } else if case .removed? = edit?.conflict {
+                    conflictLabel("Removed in the console.")
+                }
+            }
+            .onChange(of: effective) { _, value in
+                // An external change (revert, keep mine) replaces whatever is typed.
+                if case .value(let s) = value, s != staged(text) { text = s }
+            }
+        }
+    }
+
+    private func conflictLabel(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote).foregroundStyle(.orange)
+    }
+
+    @ViewBuilder private var editor: some View {
+        switch valueType {
+        case .boolean:
+            Toggle("Value", isOn: Binding(
+                get: { text == "true" },
+                set: { text = $0 ? "true" : "false"; stageText() }))
+        case .number:
+            TextField("Number", text: textBinding)
+                .keyboardType(.decimalPad)
+                .font(.body.monospacedDigit())
+            invalidMessage("Not a valid number")
+        case .json:
+            TextField("JSON", text: textBinding, axis: .vertical)
+                .font(.body.monospaced())
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            invalidMessage("Not valid JSON")
+        case .string:
+            TextField("Value", text: textBinding, axis: .vertical)
+        }
+    }
+
+    @ViewBuilder private func invalidMessage(_ message: String) -> some View {
+        if !isValid {
+            Text(message).font(.footnote).foregroundStyle(.red)
+        }
+    }
+
+    private var textBinding: Binding<String> {
+        Binding(get: { text }, set: { text = $0; stageText() })
+    }
+
+    private func stageText() {
+        if isValid { model.stage(slot, .value(staged(text))) }
+    }
+
+    private func setInAppDefault(_ on: Bool) {
+        if on {
+            model.stage(slot, .inAppDefault)
+        } else if isValid {
+            model.stage(slot, .value(staged(text)))
+        } else if case .value(let base) = edit?.base ?? current {
+            text = base
+            model.stage(slot, .value(base))
+        } else if valueType == .string {
+            text = ""
+            model.stage(slot, .value(""))
+        } else if valueType == .boolean {
+            text = "false"
+            model.stage(slot, .value("false"))
+        }
+        // Number and JSON stay on in-app default until valid text is typed.
+    }
+}
+
+extension Color {
+    /// Maps a Remote Config condition tag colour; unknown or missing colours are gray.
+    init(remoteConfigTag name: String?) {
+        switch name {
+        case "BLUE": self = .blue
+        case "BROWN": self = .brown
+        case "CYAN": self = .cyan
+        case "DEEP_ORANGE": self = Color(red: 1.0, green: 0.34, blue: 0.13)
+        case "GREEN": self = .green
+        case "INDIGO": self = .indigo
+        case "LIME": self = Color(red: 0.68, green: 0.84, blue: 0.0)
+        case "ORANGE": self = .orange
+        case "PINK": self = .pink
+        case "PURPLE": self = .purple
+        case "TEAL": self = .teal
+        default: self = .gray
+        }
+    }
+}
+
+#if DEBUG
+#Preview("Detail, boolean") {
+    PreviewRemoteConfigHost { model in
+        NavigationStack { ParameterDetailView(model: model, parameterKey: "show_new_paywall") }
+    }
+    .environment(PreviewData.services())
+}
+
+#Preview("Detail, JSON") {
+    PreviewRemoteConfigHost { model in
+        NavigationStack { ParameterDetailView(model: model, parameterKey: "theme") }
+    }
+    .environment(PreviewData.services())
+}
+#endif
