@@ -71,6 +71,8 @@ private struct ValueEditor: View {
 
     /// What the user last typed, valid or not.
     @State private var text: String
+    /// True while the user is giving the slot an explicit value, even before valid text is staged.
+    @State private var isExplicit: Bool
 
     init(model: RemoteConfigModel, slot: RemoteConfigSlot, valueType: RemoteConfigValueType, current: RemoteConfigValue) {
         self.model = model
@@ -79,6 +81,7 @@ private struct ValueEditor: View {
         self.current = current
         let effective = model.edit(for: slot)?.new ?? current
         _text = State(initialValue: { if case .value(let s) = effective { s } else { "" } }())
+        _isExplicit = State(initialValue: { if case .value = effective { true } else { false } }())
     }
 
     private var edit: RemoteConfigEdit? { model.edit(for: slot) }
@@ -96,8 +99,8 @@ private struct ValueEditor: View {
             Text(manager.label).foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Use in-app default", isOn: Binding(get: { effective == .inAppDefault }, set: { setInAppDefault($0) }))
-                if effective != .inAppDefault {
+                Toggle("Use in-app default", isOn: Binding(get: { !isExplicit }, set: { setInAppDefault($0) }))
+                if isExplicit {
                     editor
                 }
                 if case .changed? = edit?.conflict {
@@ -108,7 +111,13 @@ private struct ValueEditor: View {
             }
             .onChange(of: effective) { _, value in
                 // An external change (revert, keep mine) replaces whatever is typed.
-                if case .value(let s) = value, s != staged(text) { text = s }
+                if case .value(let s) = value {
+                    isExplicit = true
+                    if s != staged(text) { text = s }
+                } else if value == .inAppDefault, isValid {
+                    // Reverted. (Invalid text was unstaged by the editor itself and keeps the field open.)
+                    isExplicit = false
+                }
             }
         }
     }
@@ -126,7 +135,7 @@ private struct ValueEditor: View {
                 set: { text = $0 ? "true" : "false"; stageText() }))
         case .number:
             TextField("Number", text: textBinding)
-                .keyboardType(.decimalPad)
+                .keyboardType(.numbersAndPunctuation)
                 .font(.body.monospacedDigit())
             invalidMessage("Not a valid number")
         case .json:
@@ -151,10 +160,16 @@ private struct ValueEditor: View {
     }
 
     private func stageText() {
-        if isValid { model.stage(slot, .value(staged(text))) }
+        if isValid {
+            model.stage(slot, .value(staged(text)))
+        } else if let base = edit?.base ?? Optional(current) {
+            // Never leave an earlier valid value staged under a field that shows an error.
+            model.stage(slot, base)
+        }
     }
 
     private func setInAppDefault(_ on: Bool) {
+        isExplicit = !on
         if on {
             model.stage(slot, .inAppDefault)
         } else if isValid {
@@ -169,7 +184,7 @@ private struct ValueEditor: View {
             text = "false"
             model.stage(slot, .value("false"))
         }
-        // Number and JSON stay on in-app default until valid text is typed.
+        // Number and JSON show the empty field; nothing is staged until the text is valid.
     }
 }
 
