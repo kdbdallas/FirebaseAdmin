@@ -136,6 +136,24 @@ import Testing
         #expect(!m.canPublish)
     }
 
+    @Test func alreadyLiveSignalFiresWhenConsoleHoldsStagedValue() async {
+        let (m, _) = await make([ok(etag: "e1"), ok(etag: "e2", body: template(maxItems: "5"))])
+        m.stage(maxItems, .value("5"))
+        await m.refresh()
+        #expect(m.pendingCount == 0)
+        #expect(m.alreadyLiveCount == 1)
+    }
+
+    @Test func useTheirsOnLastConflictDoesNotSignalAlreadyLive() async {
+        let (m, _) = await make([ok(etag: "e1"), ok(etag: "e2", body: template(maxItems: "7"))])
+        m.stage(maxItems, .value("5"))
+        await m.refresh()
+        await m.openReview()
+        await m.resolve(maxItems, keepMine: false)
+        #expect(m.pendingCount == 0)
+        #expect(m.alreadyLiveCount == 0)
+    }
+
     @Test func refreshDropsEditMatchingRemote() async {
         let (m, _) = await make([ok(etag: "e1"), ok(etag: "e2", body: template(maxItems: "5"))])
         m.stage(maxItems, .value("5"))

@@ -51,11 +51,10 @@ struct RemoteConfigContent: View {
                 RemoteConfigReviewSheet(model: model)
             }
             .onChange(of: model.pendingCount) { _, count in
-                guard count == 0, isReviewing else { return }
-                // A publish closes the review in the same step; a still-open review means a
-                // rebase dropped every edit because the console already holds them.
-                if model.review != .closed { show("Your changes are already live.") }
-                isReviewing = false
+                if count == 0 { isReviewing = false }
+            }
+            .onChange(of: model.alreadyLiveCount) {
+                show("Your changes are already live.")
             }
             .onChange(of: model.review) { _, review in
                 if review == .closed { isReviewing = false }

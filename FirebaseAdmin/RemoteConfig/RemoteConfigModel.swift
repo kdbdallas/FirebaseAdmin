@@ -36,6 +36,8 @@ final class RemoteConfigModel {
     private(set) var conflictNotice = false
     private(set) var lastPublishedVersion: String?
     /// True when the last publish attempt ended without a reply from Google, so it may have landed.
+    /// Bumped when a refresh leaves no edits because the console already holds every one of them.
+    private(set) var alreadyLiveCount = 0
     private(set) var publishOutcomeUnknown = false
 
     /// Exactly what the last successful validation checked; Publish sends this body and only while
@@ -120,17 +122,22 @@ final class RemoteConfigModel {
         let service = service, projectID = projectID
         await templates.load(key: projectID) { try await service.template(projectID: projectID) }
         guard templates.refreshError == nil, let template else { return false }
-        rebase(onto: template)
+        let dropped = rebase(onto: template)
+        if dropped > 0, edits.isEmpty { alreadyLiveCount += 1 }
         return true
     }
 
     /// Drops edits the remote already matches, keeps ones whose slot still holds `base`, and flags
     /// the rest as conflicts.
-    private func rebase(onto template: RemoteConfigTemplate) {
+    /// Returns how many edits were dropped because the template already holds their new value.
+    @discardableResult
+    private func rebase(onto template: RemoteConfigTemplate) -> Int {
+        var dropped = 0
         for (slot, var edit) in edits {
             let fresh = template.value(at: slot)
             if fresh == edit.new {
                 edits[slot] = nil
+                dropped += 1
                 continue
             } else if fresh == edit.base {
                 edit.conflict = nil
@@ -139,6 +146,7 @@ final class RemoteConfigModel {
             }
             edits[slot] = edit
         }
+        return dropped
     }
 
     // MARK: Editing
