@@ -4,10 +4,10 @@ A SwiftUI app for iPhone and iPad (iOS 26+) for administering Firebase projects 
 
 
 <img src="design/app-store/ipad-13/01-workspace.png" alt="iPad view" width="640">
-<img src="design/app-store/iphone-large/01-performance.png" alt="Performance" width="320">
-<img src="design/app-store/iphone-large/02-crashes.png" alt="Crashes" width="320">
-<img src="design/app-store/iphone-large/03-messaging.png" alt="Messaging" width="320">
-<img src="design/app-store/iphone-large/04-usage.png" alt="Usage" width="320">
+<img src="design/app-store/iphone-large/01-performance.png" alt="Performance" width="300">
+<img src="design/app-store/iphone-large/02-crashes.png" alt="Crashes" width="300">
+<img src="design/app-store/iphone-large/03-messaging.png" alt="Messaging" width="300">
+<img src="design/app-store/iphone-large/04-usage.png" alt="Usage" width="300">
 
 ## Drill-downs
 
