@@ -73,6 +73,8 @@ private struct ValueEditor: View {
     @State private var text: String
     /// True while the user is giving the slot an explicit value, even before valid text is staged.
     @State private var isExplicit: Bool
+    /// Set when the editor itself unstages invalid text, so that change isn't mistaken for an external one.
+    @State private var didUnstage = false
 
     init(model: RemoteConfigModel, slot: RemoteConfigSlot, valueType: RemoteConfigValueType, current: RemoteConfigValue) {
         self.model = model
@@ -110,12 +112,15 @@ private struct ValueEditor: View {
                 }
             }
             .onChange(of: effective) { _, value in
-                // An external change (revert, keep mine) replaces whatever is typed.
+                if didUnstage {
+                    didUnstage = false
+                    return
+                }
+                // An external change (revert, use theirs, refresh, publish) replaces whatever is typed.
                 if case .value(let s) = value {
                     isExplicit = true
                     if s != staged(text) { text = s }
-                } else if value == .inAppDefault, isValid {
-                    // Reverted. (Invalid text was unstaged by the editor itself and keeps the field open.)
+                } else if value == .inAppDefault {
                     isExplicit = false
                 }
             }
@@ -164,6 +169,7 @@ private struct ValueEditor: View {
             model.stage(slot, .value(staged(text)))
         } else if let base = edit?.base ?? Optional(current) {
             // Never leave an earlier valid value staged under a field that shows an error.
+            if edit != nil { didUnstage = true }
             model.stage(slot, base)
         }
     }
