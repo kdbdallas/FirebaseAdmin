@@ -8,8 +8,8 @@ import Testing
     private let rollout = RemoteConfigSlot(parameterKey: "onboarding_variant", condition: "ten_percent")
 
     /// Builds a model and loads the first reply as its template.
-    private func make(_ replies: [StubTransport.Reply]) async -> (RemoteConfigModel, StubTransport) {
-        let transport = StubTransport(replies)
+    private func make(_ replies: [StubTransport.Reply], delay: Duration? = nil) async -> (RemoteConfigModel, StubTransport) {
+        let transport = StubTransport(replies, delay: delay)
         let client = GoogleAPIClient(transport: transport, tokens: FakeTokenProvider())
         let model = RemoteConfigModel(service: RemoteConfigService(client: client), projectID: "p1")
         await model.refresh()
@@ -36,6 +36,15 @@ import Testing
 
     private func error(_ status: Int, _ code: String, _ message: String) -> StubTransport.Reply {
         .response(status: status, body: Data(#"{"error":{"code":\#(status),"message":"\#(message)","status":"\#(code)"}}"#.utf8))
+    }
+
+    /// Yields to the main actor until `condition` holds, failing after a second instead of hanging.
+    private func waitFor(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { Issue.record("Timed out waiting"); return }
+            await Task.yield()
+        }
     }
 
     private func puts(_ transport: StubTransport, validateOnly: Bool) -> [URLRequest] {
@@ -225,15 +234,74 @@ import Testing
         #expect(!m.canPublish)
     }
 
-    @Test func stagingAfterValidationBlocksPublishUntilRevalidated() async {
-        let (m, _) = await make([ok(etag: "e1"), validated, validated])
+    @Test func stagingAfterValidationRevalidates() async throws {
+        let (m, transport) = await make([ok(etag: "e1"), validated, validated])
         m.stage(maxItems, .value("5"))
         await m.openReview()
         #expect(m.canPublish)
         m.stage(paywall, .value("true"))
-        #expect(!m.canPublish)
-        await m.openReview()
+        #expect(!m.canPublish) // the validated body no longer matches
+        await m.revalidation?.value
+        let validations = puts(transport, validateOnly: true)
+        #expect(validations.count == 2)
+        let second = try #require(validations.last)
+        #expect(try sentDefault(second, "max_items") == .object(["value": .string("5")]))
+        #expect(try sentDefault(second, "show_new_paywall") == .object(["value": .string("true")]))
+        #expect(m.review == .ready)
         #expect(m.canPublish)
+    }
+
+    @Test func burstOfEditsRevalidatesOnce() async {
+        let (m, transport) = await make([ok(etag: "e1"), validated, validated])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        m.stage(paywall, .value("true"))
+        m.stage(RemoteConfigSlot(parameterKey: "show_new_paywall", condition: "ios_beta"), .value("false"))
+        m.revert(parameterKey: "max_items")
+        await m.revalidation?.value
+        #expect(puts(transport, validateOnly: true).count == 2)
+        #expect(m.canPublish)
+    }
+
+    @Test func refreshWithNewETagRevalidatesOpenReview() async throws {
+        let (m, transport) = await make([ok(etag: "e1"), validated, ok(etag: "e2"), validated])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        await m.refresh()
+        let validations = puts(transport, validateOnly: true)
+        #expect(validations.count == 2)
+        #expect(validations.last?.value(forHTTPHeaderField: "If-Match") == "e2")
+        #expect(m.canPublish)
+    }
+
+    @Test func closedReviewDoesNotRevalidate() async {
+        let (m, transport) = await make([ok(etag: "e1"), validated])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        m.closeReview()
+        m.stage(paywall, .value("true"))
+        await m.revalidation?.value
+        await m.refresh()
+        #expect(puts(transport, validateOnly: true).count == 1)
+        #expect(m.review == .closed)
+    }
+
+    @Test func cancelledValidationClearsNotice() async {
+        let (m, _) = await make([
+            ok(etag: "e1"), validated, error(409, "ABORTED", "Version mismatch"),
+            ok(etag: "e2", body: template(maxItems: "7")),
+        ], delay: .milliseconds(20))
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        await m.publish()
+        #expect(m.conflictNotice)
+        let resolving = Task { await m.resolve(maxItems, keepMine: true) }
+        await waitFor { m.review == .validating }
+        resolving.cancel()
+        await resolving.value
+        #expect(m.review == .closed)
+        #expect(!m.conflictNotice)
+        #expect(!m.canPublish)
     }
 
     @Test func closeReviewClearsNotice() async {
@@ -262,6 +330,23 @@ import Testing
         let put = try #require(puts(transport, validateOnly: false).first)
         #expect(put.value(forHTTPHeaderField: "If-Match") == "e1")
         #expect(try sentDefault(put, "max_items") == .object(["value": .string("5")]))
+    }
+
+    @Test func editStagedDuringPublishIsBasedOnPublishedValue() async {
+        let (m, _) = await make([
+            ok(etag: "e1"), validated, ok(etag: "e2", body: template(maxItems: "5", version: "43")),
+        ], delay: .milliseconds(20))
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        let publishing = Task { await m.publish() }
+        await waitFor { m.review == .publishing }
+        m.stage(maxItems, .value("6"))   // same slot as the in-flight publish
+        m.stage(paywall, .value("true")) // a slot the publish didn't touch
+        await publishing.value
+        #expect(m.review == .closed)
+        #expect(m.edit(for: maxItems) == RemoteConfigEdit(slot: maxItems, base: .value("5"), new: .value("6"), conflict: nil))
+        #expect(m.edit(for: paywall) == RemoteConfigEdit(slot: paywall, base: .value("false"), new: .value("true"), conflict: nil))
+        #expect(!m.hasConflicts)
     }
 
     @Test func publishWithoutReviewDoesNothing() async {

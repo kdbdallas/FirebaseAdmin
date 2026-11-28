@@ -42,8 +42,19 @@ final class RemoteConfigModel {
         let body: JSONValue
     }
     private var reviewed: Reviewed?
+    /// The template version and edits (including their bases and conflicts) the open review was
+    /// last computed from.
+    private struct ReviewInput: Equatable {
+        let etag: String?
+        let edits: [RemoteConfigSlot: RemoteConfigEdit]
+    }
+    @ObservationIgnored private var reviewInput: ReviewInput?
     /// Bumped by every `openReview()` and `closeReview()` so a late validation result is dropped.
     @ObservationIgnored private var reviewGeneration = 0
+    /// The automatic re-validation started by a synchronous edit while the review is open.
+    @ObservationIgnored private(set) var revalidation: Task<Void, Never>?
+    /// True while `revalidation` hasn't started yet, so a burst of edits queues a single run.
+    @ObservationIgnored private var revalidationQueued = false
 
     @ObservationIgnored private let service: RemoteConfigService
     @ObservationIgnored private let projectID: String
@@ -96,7 +107,7 @@ final class RemoteConfigModel {
     // MARK: Loading
 
     func refresh() async {
-        _ = await reload()
+        if await reload(), reviewIsStale { await openReview() }
     }
 
     /// Loads the template and rebases edits onto it. False when the load failed, in which case the
@@ -109,16 +120,16 @@ final class RemoteConfigModel {
         return true
     }
 
-    /// Keeps edits whose slot still holds `base`, drops ones the remote already matches, and flags
+    /// Drops edits the remote already matches, keeps ones whose slot still holds `base`, and flags
     /// the rest as conflicts.
     private func rebase(onto template: RemoteConfigTemplate) {
         for (slot, var edit) in edits {
             let fresh = template.value(at: slot)
-            if fresh == edit.base {
-                edit.conflict = nil
-            } else if fresh == edit.new {
+            if fresh == edit.new {
                 edits[slot] = nil
                 continue
+            } else if fresh == edit.base {
+                edit.conflict = nil
             } else {
                 edit.conflict = fresh.map(RemoteConfigConflict.changed) ?? .removed
             }
@@ -140,14 +151,17 @@ final class RemoteConfigModel {
         } else if value != current {
             edits[slot] = RemoteConfigEdit(slot: slot, base: current, new: value, conflict: nil)
         }
+        revalidateIfStale()
     }
 
     func revert(parameterKey: String) {
         edits = edits.filter { $0.key.parameterKey != parameterKey }
+        revalidateIfStale()
     }
 
     func discardAll() {
         edits = [:]
+        revalidateIfStale()
     }
 
     /// Keep mine re-bases the edit on the remote value; take theirs drops it. An edit whose slot
@@ -161,19 +175,38 @@ final class RemoteConfigModel {
         } else {
             edits[slot] = nil
         }
-        switch review {
-        case .closed, .publishing: return
-        default: if !hasConflicts { await openReview() }
-        }
+        // Re-runs the review (validating once the last conflict is gone) before Publish enables.
+        if reviewIsStale { await openReview() }
     }
 
     // MARK: Review and publish
+
+    private var isReviewOpen: Bool { review != .closed && review != .publishing }
+
+    /// The open review no longer reflects the current template version or edits.
+    private var reviewIsStale: Bool {
+        isReviewOpen && reviewInput != ReviewInput(etag: template?.etag, edits: edits)
+    }
+
+    /// Edits made while the review is open re-run it, so Publish never silently stays off. A burst
+    /// of edits runs it once; a superseded run's result is dropped by `reviewGeneration`.
+    private func revalidateIfStale() {
+        guard reviewIsStale, !revalidationQueued else { return }
+        revalidationQueued = true
+        revalidation = Task { [weak self] in
+            guard let self else { return }
+            self.revalidationQueued = false
+            guard self.reviewIsStale else { return }
+            await self.openReview()
+        }
+    }
 
     func openReview() async {
         guard review != .publishing else { return }
         reviewGeneration += 1
         let generation = reviewGeneration
         reviewed = nil
+        reviewInput = ReviewInput(etag: template?.etag, edits: edits)
         // Publish stays off through `canPublish` in each of these cases; there's nothing to validate.
         guard let template, let etag = template.etag, !hasConflicts, pendingCount > 0 else {
             review = .ready
@@ -188,7 +221,7 @@ final class RemoteConfigModel {
             reviewed = Reviewed(etag: etag, changes: changes, body: body)
             review = .ready
         } catch is CancellationError {
-            if generation == reviewGeneration { review = .closed }
+            if generation == reviewGeneration { close() }
         } catch {
             guard generation == reviewGeneration else { return }
             review = .invalid(error as? GoogleAPIError ?? .network(String(describing: error)))
@@ -198,7 +231,12 @@ final class RemoteConfigModel {
     func closeReview() {
         guard review != .publishing else { return }
         reviewGeneration += 1
+        close()
+    }
+
+    private func close() {
         reviewed = nil
+        reviewInput = nil
         review = .closed
         conflictNotice = false
     }
@@ -211,13 +249,17 @@ final class RemoteConfigModel {
         do {
             let published = try await service.publish(reviewed.body, etag: reviewed.etag, projectID: projectID)
             await templates.load(key: projectID) { published }
-            // Drop exactly what was published; anything else stays staged on the new template.
+            // Drop exactly what was published. Anything staged meanwhile stays, now based on the
+            // published value, so the user's own publish never reads as someone else's change.
             edits = edits.filter { reviewed.changes[$0.key] != $0.value.new }
+            for (slot, var edit) in edits {
+                guard let value = published.value(at: slot), value.isEditable else { continue }
+                edit.base = value
+                edits[slot] = edit
+            }
             rebase(onto: published)
-            self.reviewed = nil
             lastPublishedVersion = published.version?.number
-            conflictNotice = false
-            review = .closed
+            close()
         } catch GoogleAPIError.conflict(let message) {
             self.reviewed = nil
             let reloaded = await reload()
