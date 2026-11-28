@@ -316,7 +316,7 @@ final class PerformanceLoader {
     static func wasRejected(_ error: any Error) -> Bool {
         switch error as? GoogleAPIError {
         case .serviceDisabled, .permissionDenied, .analyticsPropertyAccess, .missingScope, .unauthenticated,
-             .notFound, .invalidArgument: true
+             .notFound, .conflict, .invalidArgument: true
         case .quotaExceeded: true // 429 / RESOURCE_EXHAUSTED: refused before running
         case let .server(status, _): (400..<500).contains(status)
         case .network, .decoding, nil: false

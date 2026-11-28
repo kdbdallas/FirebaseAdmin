@@ -125,4 +125,23 @@ import Testing
             guard case .decoding = error else { Issue.record("wrong error \(error)"); return }
         }
     }
+
+    @Test func sendsCustomHeadersAndReadsETag() async throws {
+        let (client, transport, _) = make([.response(status: 200, body: Data("{}".utf8), headers: ["ETag": "etag-1"])])
+        let resp = try await client.response(.init(api: .remoteConfig, method: "PUT", url: req.url,
+                                                   body: Data("{}".utf8), headers: ["If-Match": "etag-0"]))
+        #expect(resp.etag == "etag-1")
+        #expect(transport.requests[0].value(forHTTPHeaderField: "If-Match") == "etag-0")
+    }
+
+    @Test func missingETagIsNil() async throws {
+        let (client, _, _) = make([reply(200)])
+        #expect(try await client.response(req).etag == nil)
+    }
+
+    @Test func conflictStatusMapsToConflict() async {
+        let body = Data(#"{"error":{"code":409,"message":"Version mismatch","status":"ABORTED"}}"#.utf8)
+        let (client, _, _) = make([.response(status: 409, body: body)])
+        await #expect(throws: GoogleAPIError.conflict("Version mismatch")) { try await client.data(req) }
+    }
 }

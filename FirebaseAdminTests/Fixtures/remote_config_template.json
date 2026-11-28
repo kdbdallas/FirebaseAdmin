@@ -1,0 +1,40 @@
+{
+  "conditions": [
+    {"name": "ios_beta", "expression": "device.os == 'ios'", "tagColor": "BLUE"},
+    {"name": "ten_percent", "expression": "percent <= 10"}
+  ],
+  "parameters": {
+    "show_new_paywall": {
+      "defaultValue": {"value": "false"},
+      "conditionalValues": {"ios_beta": {"value": "true"}},
+      "valueType": "BOOLEAN"
+    },
+    "max_items": {"defaultValue": {"useInAppDefault": true}, "valueType": "NUMBER"},
+    "theme": {"defaultValue": {"value": "{\"a\":1}"}, "valueType": "JSON", "description": "Theme config"},
+    "welcome_copy": {
+      "defaultValue": {"value": "Hello"},
+      "conditionalValues": {"gone_condition": {"value": "Hi"}, "ios_beta": {"value": "Hey"}},
+      "valueType": "STRING"
+    },
+    "experiment_param": {
+      "defaultValue": {"experimentValue": {"experimentId": "exp_1", "variantValue": [{"variantId": "A", "value": "x"}]}}
+    },
+    "personalized_param": {
+      "defaultValue": {"personalizationValue": {"personalizationId": "p1"}}
+    }
+  },
+  "parameterGroups": {
+    "Onboarding": {
+      "description": "Onboarding flow",
+      "parameters": {
+        "onboarding_variant": {
+          "defaultValue": {"value": "A"},
+          "conditionalValues": {"ten_percent": {"rolloutValue": {"rolloutId": "rollout_1", "value": "B", "percent": 50}}},
+          "valueType": "STRING"
+        }
+      }
+    }
+  },
+  "futureField": {"x": 1.0, "big": 9007199254740993},
+  "version": {"versionNumber": "42", "updateTime": "2026-11-20T10:00:00.000Z", "updateUser": {"email": "dev@example.com"}}
+}

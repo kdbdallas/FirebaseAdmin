@@ -82,4 +82,15 @@ import Testing
         #expect(ErrorPresentation(.notFound("Project gone"), accountEmail: "a@b.co").message == "Project gone")
         #expect(ErrorPresentation(.server(status: 503, message: "Backend down"), accountEmail: "a@b.co").message == "Backend down")
     }
+
+    @Test func conflictCopy() {
+        let p = ErrorPresentation(.conflict("x"), accountEmail: "a@b.c")
+        #expect(p.title == "Changed elsewhere")
+        #expect(p.message == "Someone changed this since you loaded it. Reload and try again.")
+        #expect(p.detail == "x")
+    }
+
+    @Test func remoteConfigServiceName() {
+        #expect(ErrorPresentation.serviceName(for: "firebaseremoteconfig.googleapis.com") == "Firebase Remote Config API")
+    }
 }

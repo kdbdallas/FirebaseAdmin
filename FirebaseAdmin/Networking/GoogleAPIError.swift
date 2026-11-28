@@ -10,6 +10,8 @@ enum GoogleAPIError: Error, Equatable, Sendable {
     case missingScope(String)
     case unauthenticated
     case notFound(String)
+    /// The resource changed since it was read (HTTP 409, e.g. a stale ETag).
+    case conflict(String)
     case quotaExceeded(String)
     case invalidArgument(String)
     case server(status: Int, message: String)
@@ -61,6 +63,7 @@ extension GoogleAPIError {
         }
         if code == "PERMISSION_DENIED" { return .permissionDenied(message) }
         if status == 404 { return .notFound(message) }
+        if status == 409 { return .conflict(message) }
         if status == 429 || code == "RESOURCE_EXHAUSTED" { return .quotaExceeded(message) }
         if status == 400 || code == "INVALID_ARGUMENT" { return .invalidArgument(message) }
         return .server(status: status, message: message)

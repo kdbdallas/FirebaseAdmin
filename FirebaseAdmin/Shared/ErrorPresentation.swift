@@ -46,6 +46,10 @@ struct ErrorPresentation: Equatable {
         case .notFound(let text):
             title = "Not found"
             message = text
+        case .conflict(let text):
+            title = "Changed elsewhere"
+            message = "Someone changed this since you loaded it. Reload and try again."
+            detail = text
         case .quotaExceeded(let text):
             title = "Quota exceeded"
             message = text
@@ -76,6 +80,7 @@ struct ErrorPresentation: Equatable {
         "bigquery": "BigQuery API",
         "firebase": "Firebase Management API",
         "cloudbilling": "Cloud Billing API",
+        "firebaseremoteconfig": "Firebase Remote Config API",
     ]
 
     /// Maps `bigquery.googleapis.com` → "BigQuery API". Unknown services keep their host name.

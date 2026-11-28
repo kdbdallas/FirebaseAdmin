@@ -36,6 +36,7 @@ private let okRoutes: [RoutingTransport.Route] = [
     .init(contains: ":send", status: 200, body: #"{"name":"projects/p/messages/validate"}"#),
     .init(contains: "billingInfo", status: 200,
           body: #"{"billingEnabled":true,"billingAccountName":"billingAccounts/ABC"}"#),
+    .init(contains: "/remoteConfig", status: 200, body: #"{"parameters":{"a":{"defaultValue":{"value":"1"}}}}"#),
     .init(contains: "/tables/events", status: 200,
           body: #"{"timePartitioning":{"type":"DAY","field":"event_timestamp"},"schema":{"fields":[{"name":"event_name"},{"name":"duration"}]}}"#),
     .init(contains: "/tables", status: 200, body: #"{"tables":[{"tableReference":{"tableId":"events"}}]}"#),
@@ -83,7 +84,7 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
 
         #expect(checks.map(\.id) == [
             "management", "analytics", "crashlytics-default", "crashlytics-targetProject",
-            "fcm", "billing", "bigquery",
+            "fcm", "billing", "remote-config", "bigquery",
         ])
         for check in checks {
             guard case .passed = check.outcome else {
@@ -108,6 +109,16 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
         #expect(crash[0].value(forHTTPHeaderField: "x-goog-user-project") == nil)
         #expect(crash[1].value(forHTTPHeaderField: "x-goog-user-project") == "demo-notification-token")
         #expect(crash[0].url!.absoluteString.contains("projects/123/apps/1:123:ios:abc/reports/topIssues"))
+
+        // Diagnostics only reads Remote Config; it never publishes.
+        let rc = try #require(transport.requests.first { $0.url!.absoluteString.contains("/remoteConfig") })
+        #expect(rc.httpMethod == "GET")
+        if case let .passed(summary) = checks.first(where: { $0.id == "remote-config" })?.outcome {
+            #expect(summary.contains("1 parameter(s)"))
+        } else {
+            Issue.record("remote-config should pass")
+        }
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("remote-config.json").path))
 
         // Raw bodies are saved for fixture capture.
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("analytics.json").path))
@@ -198,6 +209,18 @@ private let project = FirebaseProject(id: "demo-notification-token", number: "12
         let (runner, _) = makeRunner(transport)
         let checks = await runner.run(project: project)
         #expect(checks.last?.outcome == .passed("Performance export not enabled"))
+    }
+
+    @Test func missingRemoteConfigTemplatePassesWithZeroParameters() async {
+        let transport = RoutingTransport([
+            .init(contains: "/remoteConfig", status: 404, body: #"{"error":{"code":404,"message":"Not found","status":"NOT_FOUND"}}"#),
+        ] + okRoutes)
+        let (runner, _) = makeRunner(transport)
+        let checks = await runner.run(project: project)
+        guard case let .passed(summary) = checks.first(where: { $0.id == "remote-config" })?.outcome else {
+            Issue.record("remote-config should pass on 404"); return
+        }
+        #expect(summary.contains("0 parameter(s)"))
     }
 
     @Test func billingFailureShowsReason() async {

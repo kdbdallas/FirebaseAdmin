@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 enum ProjectSection: String, CaseIterable, Identifiable {
-    case analytics, performance, crashes, messaging
+    case analytics, performance, crashes, messaging, remoteConfig
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         case .performance: "Performance"
         case .crashes: "Crashes"
         case .messaging: "Messaging"
+        case .remoteConfig: "Remote Config"
         }
     }
 
@@ -22,6 +23,7 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         case .performance: "speedometer"
         case .crashes: "exclamationmark.octagon"
         case .messaging: "paperplane"
+        case .remoteConfig: "slider.horizontal.3"
         }
     }
 
@@ -32,17 +34,18 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         case .performance: "Performance data in BigQuery"
         case .crashes: "Crashlytics"
         case .messaging: "Cloud Messaging"
+        case .remoteConfig: "Remote Config"
         }
     }
 
-    /// Sections that read the shared date range (Messaging doesn't).
-    var usesDateRange: Bool { self != .messaging }
-    /// Sections that use the shared app picker. Messaging sends per project; Analytics has its own
+    /// Sections that read the shared date range (Messaging and Remote Config don't).
+    var usesDateRange: Bool { self != .messaging && self != .remoteConfig }
+    /// Sections that use the shared app picker. Messaging and Remote Config work per project; Analytics has its own
     /// stream picker because GA4 reports per data stream.
-    var usesApp: Bool { self != .messaging && self != .analytics }
+    var usesApp: Bool { self != .messaging && self != .remoteConfig && self != .analytics }
 }
 
-/// The selected project: a segmented section picker, the shared date range and app picker, and
+/// The selected project: a scrolling section chip row, the shared date range and app picker, and
 /// the section body. The last section is remembered per project in `RecentProject.lastSection`.
 struct ProjectDetailView: View {
     let project: FirebaseProject
@@ -55,6 +58,7 @@ struct ProjectDetailView: View {
     @State private var selectedAppID: String?
     /// Outlives the section views, so a Messaging draft survives switching sections.
     @State private var messaging = MessagingModelCache()
+    @State private var remoteConfig = RemoteConfigModelCache()
 
     init(project: FirebaseProject) {
         self.project = project
@@ -66,12 +70,8 @@ struct ProjectDetailView: View {
     var body: some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                Picker("Section", selection: $section) {
-                    ForEach(ProjectSection.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
+                SectionChipRow(selection: $section)
+                    .padding(.vertical, 8)
                 .background(.bar)
             }
             .navigationTitle(project.displayName)
@@ -147,6 +147,8 @@ struct ProjectDetailView: View {
             CrashesView(project: project, app: app, range: range, accountID: accountID)
         case .messaging:
             MessagingSectionView(project: project, accountID: accountID, cache: messaging)
+        case .remoteConfig:
+            RemoteConfigView(project: project, accountID: accountID, cache: remoteConfig)
         }
     }
 
