@@ -62,15 +62,12 @@ struct CrashlyticsService: Sendable {
         try await client.data(APIRequest(api: .crashlytics, url: url))
     }
 
-    func summary(projectNumber: String, app: ProjectApp, range: DateRangeOption, now: Date = .now) async throws -> CrashSummary {
-        let deviceReport = Self.deviceReport(for: app.platform)
-        async let issues = topIssuesReport(projectNumber: projectNumber, appID: app.id, range: range, now: now)
-        // The strip is supplementary: a failed breakdown must not hide the issue list.
-        async let versions = try? breakdown(.topVersions, projectNumber: projectNumber, appID: app.id, range: range, now: now)
-        async let devices = try? breakdown(deviceReport, projectNumber: projectNumber, appID: app.id, range: range, now: now)
-        let report = try await issues
-        return await CrashSummary(issues: report.issues, versions: versions ?? [], devices: devices ?? [],
-                                  crashFreeUsers: report.crashFreeUsers)
+    func summary(projectNumber: String, app: ProjectApp, range: DateRangeOption, now: Date = .now,
+                 filters: CrashFilters = CrashFilters()) async throws -> CrashSummary {
+        let report = try await topIssuesReport(projectNumber: projectNumber, appID: app.id, range: range, now: now,
+                                               filters: filters)
+        return CrashSummary(issues: report.issues,
+                            crashFreeUsers: filters.isEmpty ? report.crashFreeUsers : nil)
     }
 
     struct TopIssuesReport: Sendable { var issues: [CrashIssue]; var crashFreeUsers: Double? }
@@ -92,12 +89,6 @@ struct CrashlyticsService: Sendable {
                        now: Date = .now, filters: CrashFilters = CrashFilters()) async throws -> [NamedCount] {
         let url = Self.reportURL(projectNumber: projectNumber, appID: appID, report: .topVersions, range: range,
                                  now: now, pageSize: 5, issueID: issueID, filters: filters)
-        return try Self.parseBreakdown(try await fetch(url))
-    }
-
-    func breakdown(_ report: CrashReport, projectNumber: String, appID: String,
-                   range: DateRangeOption, now: Date = .now) async throws -> [NamedCount] {
-        let url = Self.reportURL(projectNumber: projectNumber, appID: appID, report: report, range: range, now: now, pageSize: 5)
         return try Self.parseBreakdown(try await fetch(url))
     }
 

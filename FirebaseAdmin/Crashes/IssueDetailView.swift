@@ -4,16 +4,17 @@ import SwiftUI
 struct IssueDetailView: View {
     let project: FirebaseProject
     let app: ProjectApp
-    let key: CrashesKey
+    let query: CrashesQuery
     let issue: CrashIssue
 
     @Environment(AppServices.self) private var services
     @State private var loader = IssueDetailLoader()
 
-    private var detailKey: IssueDetailKey { IssueDetailKey(key: key, issueID: issue.id) }
+    private var detailKey: IssueDetailKey { IssueDetailKey(query: query, issueID: issue.id) }
 
     var body: some View {
-        IssueDetailContent(issue: issue, eventState: loader.detail.state, refreshError: loader.detail.refreshError) {
+        IssueDetailContent(issue: issue, eventState: loader.detail.state, refreshError: loader.detail.refreshError,
+                           filterSummary: query.filters.isEmpty ? nil : query.filters.summary) {
             Task { await load() }
         }
         .task(id: detailKey) { await load() }
@@ -21,7 +22,7 @@ struct IssueDetailView: View {
     }
 
     private func load() async {
-        let client = services.client(for: key.accountID, overrides: [.crashlytics: .oauthClientProject])
+        let client = services.client(for: query.key.accountID, overrides: [.crashlytics: .oauthClientProject])
         await loader.load(client: client, key: detailKey, projectNumber: project.number,
                           appID: app.id, sampleEvent: issue.sampleEvent)
     }
@@ -32,12 +33,20 @@ struct IssueDetailContent: View {
     let issue: CrashIssue
     let eventState: LoadState<IssueDetail>
     var refreshError: GoogleAPIError?
+    /// The filters the counts and latest event are limited to, when any.
+    var filterSummary: String?
     var retry: () -> Void = {}
 
     var body: some View {
         List {
             if let refreshError {
                 RefreshErrorBanner(error: refreshError, retry: retry).listRowInsets(EdgeInsets())
+            }
+            if let filterSummary {
+                Section {
+                    Label("Filtered to \(filterSummary)", systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.footnote)
+                }
             }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
@@ -82,7 +91,8 @@ struct IssueDetailContent: View {
                     StackTraceView(text: event.stackTrace)
                 }
             } else {
-                Text("No event available for this period.").foregroundStyle(.secondary)
+                Text(filterSummary == nil ? "No event available for this period." : "No event matches these filters")
+                    .foregroundStyle(.secondary)
             }
         }
     }

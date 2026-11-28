@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Crashes section: top versions and devices strip, then the issues list.
+/// The Crashes section: version, device and OS filters above the issues list.
 struct CrashesView: View {
     let project: FirebaseProject
     let app: ProjectApp?
@@ -9,9 +9,14 @@ struct CrashesView: View {
 
     @Environment(AppServices.self) private var services
     @State private var loader = CrashesLoader()
+    /// Lives as long as this section, so leaving Crashes or changing app or project drops it.
+    @State private var filters = CrashFilterModel()
 
-    private var key: CrashesKey? {
-        app.map { CrashesKey(accountID: accountID, projectID: project.id, appID: $0.id, range: range) }
+    private var query: CrashesQuery? {
+        app.map {
+            CrashesQuery(key: CrashesKey(accountID: accountID, projectID: project.id, appID: $0.id, range: range),
+                         filters: filters.filters)
+        }
     }
 
     /// Every Crashlytics request uses the default quota mode.
@@ -21,9 +26,17 @@ struct CrashesView: View {
 
     var body: some View {
         Group {
-            if let app, let key {
-                content(app: app, key: key)
-                    .task(id: key) { await load(app: app, key: key) }
+            if let app, let query {
+                // Right after a filter or range change the loader still holds the previous list,
+                // which must not appear under the new selection.
+                let isCurrent = loader.summary.key == query
+                CrashesContent(state: isCurrent ? loader.summary.state : .loading, filters: filters,
+                               refreshError: isCurrent ? loader.summary.refreshError : nil,
+                               retry: { Task { await load(app: app, query: query, force: true) } }) { issue in
+                    IssueDetailView(project: project, app: app, query: query, issue: issue)
+                }
+                .refreshable { await load(app: app, query: query, force: true) }
+                .task(id: query) { await load(app: app, query: query, force: false) }
             } else {
                 ContentUnavailableView("No apps", systemImage: "exclamationmark.octagon",
                                        description: Text("Add an app to this project to see crashes."))
@@ -31,39 +44,33 @@ struct CrashesView: View {
         }
     }
 
-    @ViewBuilder private func content(app: ProjectApp, key: CrashesKey) -> some View {
-        switch loader.summary.state {
-        case .idle, .loading:
-            ProgressView("Loading crashes…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        case let .failed(error):
-            ErrorStateView(error: error, feature: ProjectSection.crashes.feature) { Task { await load(app: app, key: key) } }
-        case let .loaded(summary):
-            CrashesContent(summary: summary, refreshError: loader.summary.refreshError,
-                           retry: { Task { await load(app: app, key: key) } }) { issue in
-                IssueDetailView(project: project, app: app, key: key, issue: issue)
-            }
-            .refreshable { await load(app: app, key: key) }
-        }
-    }
-
-    private func load(app: ProjectApp, key: CrashesKey) async {
-        await loader.load(client: client, key: key, projectNumber: project.number, app: app)
+    private func load(app: ProjectApp, query: CrashesQuery, force: Bool) async {
+        let client = client
+        async let issues: Void = loader.load(client: client, query: query, projectNumber: project.number, app: app)
+        async let options: Void = filters.loadOptions(client: client, key: query.key, projectNumber: project.number,
+                                                      app: app, force: force)
+        _ = await (issues, options)
     }
 }
 
-/// Pure presentation of a loaded summary (also used by previews).
+/// Presentation of the filters and the issue list (also used by previews).
 struct CrashesContent<Detail: View>: View {
-    let summary: CrashSummary
+    let state: LoadState<CrashSummary>
+    let filters: CrashFilterModel
     var refreshError: GoogleAPIError?
     var retry: () -> Void = {}
     @ViewBuilder let detail: (CrashIssue) -> Detail
+
+    @State private var moreRow: CrashFilterRow?
+
+    private var isFiltered: Bool { !filters.filters.isEmpty }
 
     var body: some View {
         List {
             if let refreshError {
                 RefreshErrorBanner(error: refreshError, retry: retry).listRowInsets(EdgeInsets())
             }
-            if let crashFree = summary.crashFreeUsers {
+            if !isFiltered, let crashFree = state.value?.crashFreeUsers {
                 Section {
                     LabeledContent("Crash-free users") {
                         Text("\((crashFree / 100).formatted(.percent.precision(.fractionLength(0...2))))")
@@ -71,52 +78,43 @@ struct CrashesContent<Detail: View>: View {
                     }
                 }
             }
-            if !summary.versions.isEmpty || !summary.devices.isEmpty {
-                Section {
-                    BreakdownStrip(title: "Top versions", items: summary.versions)
-                    BreakdownStrip(title: "Top devices", items: summary.devices)
-                }
+            CrashFilterRows(model: filters) { moreRow = $0 }
+            issues
+        }
+        .sheet(item: $moreRow) { CrashFilterSheet(model: filters, row: $0) }
+    }
+
+    @ViewBuilder private var issues: some View {
+        switch state {
+        case .idle, .loading:
+            Section { ProgressView("Loading crashes…").frame(maxWidth: .infinity) }
+        case let .failed(error):
+            Section {
+                ErrorStateView(error: error, feature: ProjectSection.crashes.feature, retry: retry)
             }
-            if summary.issues.isEmpty {
-                Section {
-                    ContentUnavailableView("No crashes in this period 🎉", systemImage: "checkmark.seal",
-                                           description: Text("Crashlytics reported no issues for the selected range."))
-                }
-            } else {
+        case let .loaded(summary):
+            if !summary.issues.isEmpty {
                 Section("Issues") {
                     ForEach(summary.issues) { issue in
                         NavigationLink { detail(issue) } label: { IssueRow(issue: issue) }
                     }
                 }
-            }
-        }
-    }
-}
-
-private struct BreakdownStrip: View {
-    let title: String
-    let items: [NamedCount]
-
-    var body: some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.footnote).foregroundStyle(.secondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(items) { item in
-                            HStack(spacing: 6) {
-                                Text(item.name).lineLimit(1)
-                                Text(item.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                            .font(.footnote)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(.background.secondary, in: Capsule())
-                        }
+            } else if isFiltered {
+                Section {
+                    ContentUnavailableView {
+                        Label("No crashes match these filters", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("Try removing a filter.")
+                    } actions: {
+                        Button("Clear") { filters.clear() }.buttonStyle(.bordered)
                     }
                 }
+            } else {
+                Section {
+                    ContentUnavailableView("No crashes in this period 🎉", systemImage: "checkmark.seal",
+                                           description: Text("Crashlytics reported no issues for the selected range."))
+                }
             }
-            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -179,17 +177,38 @@ extension CrashSummary {
             CrashIssue(id: "2", title: "NetworkClient.swift - NetworkClient.decode(_:)", subtitle: "DecodingError",
                        errorType: .nonFatal, eventsCount: 31, impactedUsers: 20, firstSeenVersion: "4.2.0", lastSeenVersion: "4.2.0"),
         ],
-        versions: [NamedCount(name: "4.2.0 (42)", count: 120), NamedCount(name: "4.1.0 (40)", count: 35)],
-        devices: [NamedCount(name: "iPhone 15 Pro", count: 80), NamedCount(name: "iPad Pro", count: 40)],
         crashFreeUsers: 99.2)
 }
 
-#Preview("Crashes") {
-    NavigationStack { CrashesContent(summary: .sample) { Text($0.title) } }
-        .environment(PreviewData.services())
+/// The list with the sample app's filter values loaded, optionally with a version selected.
+private struct CrashesPreview: View {
+    let summary: CrashSummary
+    var selectedVersion: String?
+    @State private var filters = CrashFilterModel()
+
+    var body: some View {
+        let services = PreviewData.services()
+        NavigationStack {
+            CrashesContent(state: .loaded(summary), filters: filters) { Text($0.title) }
+        }
+        .environment(services)
+        .task {
+            if let selectedVersion, filters.filters.isEmpty {
+                filters.toggle(CrashFilterValue(label: selectedVersion, apiValues: [selectedVersion]), in: .versions)
+            }
+            await filters.loadOptions(client: services.client(for: PreviewData.accounts[0].id),
+                                      key: CrashesKey(accountID: PreviewData.accounts[0].id,
+                                                      projectID: PreviewData.projects[0].id,
+                                                      appID: PreviewData.apps[0].id, range: .last28),
+                                      projectNumber: PreviewData.projects[0].number, app: PreviewData.apps[0])
+        }
+    }
 }
-#Preview("Crashes, empty") {
-    NavigationStack { CrashesContent(summary: CrashSummary(issues: [], versions: [], devices: [])) { Text($0.title) } }
-        .environment(PreviewData.services())
+
+#Preview("Crashes") { CrashesPreview(summary: .sample) }
+#Preview("Crashes, filtered") { CrashesPreview(summary: .sample, selectedVersion: "1.0 (42)") }
+#Preview("Crashes, filtered, none") {
+    CrashesPreview(summary: CrashSummary(issues: []), selectedVersion: "1.0 (42)")
 }
+#Preview("Crashes, empty") { CrashesPreview(summary: CrashSummary(issues: [])) }
 #endif

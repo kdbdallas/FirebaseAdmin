@@ -5,8 +5,10 @@ enum CrashReport: String, Sendable {
 }
 
 /// A dimension the Crashes list can be filtered by.
-enum CrashFilterRow: CaseIterable, Hashable, Sendable {
+enum CrashFilterRow: CaseIterable, Hashable, Identifiable, Sendable {
     case versions, devices, operatingSystems
+
+    var id: Self { self }
 
     var title: String {
         switch self {
@@ -92,9 +94,8 @@ struct CrashEvent: Sendable, Equatable {
 /// What the Crashes section shows for one app and range.
 struct CrashSummary: Sendable, Equatable {
     var issues: [CrashIssue]
-    var versions: [NamedCount]
-    var devices: [NamedCount]
-    /// App-wide crash-free users percentage (0 to 100), when Crashlytics reports it.
+    /// App-wide crash-free users percentage (0 to 100), when Crashlytics reports it; never set for
+    /// a filtered list.
     var crashFreeUsers: Double? = nil
 }
 

@@ -129,7 +129,7 @@ private final class ReportRoutingTransport: HTTPTransport, @unchecked Sendable {
         let app = ProjectApp(id: "1:123:ios:abc", displayName: "App", identifier: "com.example.Demo", platform: .ios)
         let summary = try await CrashlyticsService(client: client).summary(projectNumber: "123", app: app, range: .last7, now: now)
         #expect(summary.issues.count == 1)
-        #expect(transport.requests.count == 3)
+        #expect(transport.requests.count == 1)
         for request in transport.requests {
             #expect(request.value(forHTTPHeaderField: "x-goog-user-project") == nil)
             #expect(request.url!.path.hasPrefix("/v1alpha/projects/123/apps/1:123:ios:abc/reports/"))

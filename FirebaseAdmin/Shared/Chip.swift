@@ -34,7 +34,8 @@ struct Chip: View {
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.background.secondary), in: Capsule())
+            // A fill, not a background colour: the chip also has to show up inside a list row.
+            .background(isSelected ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
