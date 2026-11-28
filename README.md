@@ -2,17 +2,12 @@
 
 A SwiftUI app for iPhone and iPad (iOS 26+) for administering Firebase projects from your devices. It also runs on Apple Silicon Macs as "Designed for iPad". It talks directly to Google and Firebase REST APIs (Firebase Management, Google Analytics Data, Crashlytics, Cloud Messaging, Firebase Remote Config, BigQuery, Cloud Billing). It has no third-party dependencies.
 
-## Screenshots
 
-Sample data (launch a Debug build with `-PreviewData`).
-
-| Projects | Performance | Crashes |
-| --- | --- | --- |
-| ![Project list](docs/screenshots/iphone-projects.png) | ![Performance](docs/screenshots/iphone-performance.png) | ![Crashes](docs/screenshots/iphone-crashes.png) |
-
-<img src="docs/screenshots/ipad-landscape.png" alt="iPad split view" width="640">
-
-<img src="docs/screenshots/iphone-usage.png" alt="Usage screen with BigQuery ledger" width="280">
+<img src="design/app-store/ipad-13/01-workspace.png" alt="iPad view" width="640">
+<img src="design/app-store/iphone-large/01-performance.png" alt="Performance" width="320">
+<img src="design/app-store/iphone-large/02-crashes.png" alt="Crashes" width="320">
+<img src="design/app-store/iphone-large/03-messaging.png" alt="Messaging" width="320">
+<img src="design/app-store/iphone-large/04-usage.png" alt="Usage" width="320">
 
 ## Drill-downs
 
