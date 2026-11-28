@@ -43,7 +43,7 @@ struct RemoteConfigReviewSheet: View {
                     Button {
                         Task { await model.publish() }
                     } label: {
-                        if isPublishing { ProgressView() } else { Text("Publish").bold() }
+                        if isPublishing { ProgressView().accessibilityLabel("Publishing") } else { Text("Publish").bold() }
                     }
                     .disabled(!model.canPublish || isPublishing)
                 }
@@ -53,6 +53,18 @@ struct RemoteConfigReviewSheet: View {
     }
 
     private var email: String { services.accounts.activeAccount?.email ?? "this account" }
+
+    /// Validation is a `validateOnly` PUT, so a Viewer is refused there as well as at publish.
+    @ViewBuilder private func failureText(_ error: GoogleAPIError) -> some View {
+        if case .permissionDenied = error {
+            Text(RemoteConfigModel.publishDeniedText).foregroundStyle(.red)
+        } else if case .network = error, model.publishOutcomeUnknown {
+            Text(RemoteConfigModel.publishOutcomeUnknownText).foregroundStyle(.red)
+        } else {
+            Text(ErrorPresentation(error, accountEmail: email, feature: "Remote Config").message)
+                .foregroundStyle(.red)
+        }
+    }
 
     @ViewBuilder private var footer: some View {
         Section {
@@ -66,19 +78,17 @@ struct RemoteConfigReviewSheet: View {
             case .publishing:
                 ProgressView("Publishing…")
             case let .invalid(error):
-                Text(ErrorPresentation(error, accountEmail: email, feature: "Remote Config").message)
-                    .foregroundStyle(.red)
-                if case .conflict = error {
+                failureText(error)
+                switch error {
+                case .conflict:
                     Button("Reload") { Task { await model.refresh() } }
+                case .invalidArgument:
+                    EmptyView()
+                default:
+                    Button("Try again") { Task { await model.openReview() } }
                 }
             case let .failed(error):
-                if case .permissionDenied = error {
-                    Text("Your account can view Remote Config but can't publish it. Publishing needs the Remote Config Admin, Editor or Owner role.")
-                        .foregroundStyle(.red)
-                } else {
-                    Text(ErrorPresentation(error, accountEmail: email, feature: "Remote Config").message)
-                        .foregroundStyle(.red)
-                }
+                failureText(error)
             }
             if let reason = model.publishBlockedReason {
                 Text(reason).foregroundStyle(.secondary)

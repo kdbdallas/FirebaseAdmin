@@ -26,6 +26,8 @@ enum RemoteConfigReview: Sendable, Equatable {
 @MainActor @Observable
 final class RemoteConfigModel {
     static let missingETagReason = "Google didn't send a version tag, so publishing is off. Pull to refresh."
+    static let publishDeniedText = "Your account can view Remote Config but can't publish it. Publishing needs the Remote Config Admin, Editor or Owner role."
+    static let publishOutcomeUnknownText = "The connection dropped while publishing, so it may or may not have gone through. Publishing again is safe: if it already went through, the app will notice and drop the matching changes."
     static let conflictNoticeText = "Someone published since you started. Review the changes again."
 
     let templates = LoadCoordinator<String, RemoteConfigTemplate>()
@@ -33,6 +35,8 @@ final class RemoteConfigModel {
     private(set) var review: RemoteConfigReview = .closed
     private(set) var conflictNotice = false
     private(set) var lastPublishedVersion: String?
+    /// True when the last publish attempt ended without a reply from Google, so it may have landed.
+    private(set) var publishOutcomeUnknown = false
 
     /// Exactly what the last successful validation checked; Publish sends this body and only while
     /// the current edits and template still match it, so nothing unvalidated is ever published.
@@ -205,6 +209,7 @@ final class RemoteConfigModel {
         guard review != .publishing else { return }
         reviewGeneration += 1
         let generation = reviewGeneration
+        publishOutcomeUnknown = false
         reviewed = nil
         reviewInput = ReviewInput(etag: template?.etag, edits: edits)
         // Publish stays off through `canPublish` in each of these cases; there's nothing to validate.
@@ -237,6 +242,7 @@ final class RemoteConfigModel {
     private func close() {
         reviewed = nil
         reviewInput = nil
+        publishOutcomeUnknown = false
         review = .closed
         conflictNotice = false
     }
@@ -246,6 +252,7 @@ final class RemoteConfigModel {
     func publish() async {
         guard canPublish, let reviewed else { return }
         review = .publishing
+        publishOutcomeUnknown = false
         do {
             let published = try await service.publish(reviewed.body, etag: reviewed.etag, projectID: projectID)
             await templates.load(key: projectID) { published }
@@ -271,9 +278,12 @@ final class RemoteConfigModel {
                 review = .failed(templates.refreshError ?? .conflict(message))
             }
         } catch is CancellationError {
+            publishOutcomeUnknown = true
             review = .failed(.network("Cancelled before Google replied. It may or may not have been published; refresh to check."))
         } catch {
-            review = .failed(error as? GoogleAPIError ?? .network(String(describing: error)))
+            let failure = error as? GoogleAPIError ?? .network(String(describing: error))
+            if case .network = failure { publishOutcomeUnknown = true }
+            review = .failed(failure)
         }
     }
 }

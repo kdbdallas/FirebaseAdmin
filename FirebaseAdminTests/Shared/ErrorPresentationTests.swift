@@ -87,6 +87,7 @@ import Testing
         let p = ErrorPresentation(.conflict("x"), accountEmail: "a@b.c")
         #expect(p.title == "Changed elsewhere")
         #expect(p.message == "Someone changed this since you loaded it. Reload and try again.")
+        #expect(p.detail == "x")
     }
 
     @Test func remoteConfigServiceName() {

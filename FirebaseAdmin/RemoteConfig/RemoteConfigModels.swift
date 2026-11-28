@@ -51,6 +51,8 @@ enum RemoteConfigValue: Sendable, Equatable {
         if o["experimentValue"] != nil { self = .managed(.experiment) }
         else if o["rolloutValue"] != nil { self = .managed(.rollout) }
         else if o["personalizationValue"] != nil { self = .managed(.personalization) }
+        // Any sibling key we don't know would be dropped by an edit, so such a value isn't editable.
+        else if o.count != 1 { return nil }
         else if case .bool(true)? = o["useInAppDefault"] { self = .inAppDefault }
         else if case .string(let s)? = o["value"] { self = .value(s) }
         else { return nil }

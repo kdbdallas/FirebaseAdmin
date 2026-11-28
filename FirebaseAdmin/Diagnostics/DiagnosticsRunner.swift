@@ -118,9 +118,7 @@ struct DiagnosticsRunner: Sendable {
             // A read only: diagnostics never publishes a template.
             let response: APIResponse
             do {
-                response = try await client.response(APIRequest(
-                    api: .remoteConfig, url: RemoteConfigService.url(projectID: projectID),
-                    targetProjectID: projectID, headers: ["Accept-Encoding": "gzip"]))
+                response = try await RemoteConfigService(client: client).templateResponse(projectID: projectID)
             } catch let GoogleAPIError.notFound(message) {
                 // No template yet: access works, the project just has no parameters.
                 return "0 parameter(s)" + save("remote-config", Self.errorJSON(message))

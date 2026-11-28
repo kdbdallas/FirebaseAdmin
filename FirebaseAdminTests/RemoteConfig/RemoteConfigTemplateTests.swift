@@ -52,6 +52,14 @@ import Testing
         #expect(out != t.raw)
     }
 
+    @Test func valueWithUnknownSiblingKeyIsNotEditable() throws {
+        let raw = try JSONValue.parse(Data(#"{"parameters":{"p":{"defaultValue":{"value":"x","futureKey":1}}}}"#.utf8))
+        let t = try RemoteConfigTemplate(raw: raw, etag: nil)
+        #expect(t.parameters.first?.defaultValue == nil)
+        let slot = RemoteConfigSlot(parameterKey: "p", condition: nil)
+        #expect(t.applying([slot: .value("y")]) == raw)
+    }
+
     @Test func editsGroupedParameterInPlace() throws {
         let t = try template()
         let out = t.applying([RemoteConfigSlot(parameterKey: "onboarding_variant", condition: nil): .value("B")])

@@ -8,12 +8,16 @@ struct RemoteConfigService: Sendable {
         return URL(string: validateOnly ? base + "?validateOnly=true" : base)!
     }
 
-    func template(projectID: String) async throws -> RemoteConfigTemplate {
-        let request = APIRequest(
+    /// The raw GET, shared with Diagnostics so the request is defined once.
+    func templateResponse(projectID: String) async throws -> APIResponse {
+        try await client.response(APIRequest(
             api: .remoteConfig, url: Self.url(projectID: projectID),
-            targetProjectID: projectID, headers: ["Accept-Encoding": "gzip"])
+            targetProjectID: projectID, headers: ["Accept-Encoding": "gzip"]))
+    }
+
+    func template(projectID: String) async throws -> RemoteConfigTemplate {
         do {
-            let response = try await client.response(request)
+            let response = try await templateResponse(projectID: projectID)
             return try RemoteConfigTemplate(raw: JSONValue.parse(response.data), etag: response.etag)
         } catch GoogleAPIError.notFound {
             return .empty

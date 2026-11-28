@@ -216,6 +216,15 @@ import Testing
         #expect(m.canPublish)
     }
 
+    @Test func validationPermissionDeniedKeepsEdits() async {
+        let (m, _) = await make([ok(etag: "e1"), error(403, "PERMISSION_DENIED", "Nope")])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        #expect(m.review == .invalid(.permissionDenied("Nope")))
+        #expect(m.pendingCount == 1)
+        #expect(!m.canPublish)
+    }
+
     @Test func openReviewWithConflictsSkipsValidation() async {
         let (m, transport) = await make([ok(etag: "e1"), ok(etag: "e2", body: template(maxItems: "7"))])
         m.stage(maxItems, .value("5"))
@@ -429,6 +438,30 @@ import Testing
         #expect(m.pendingCount == 1)
         // The user can tap Publish again; the reviewed body hasn't changed.
         #expect(m.canPublish)
+    }
+
+    @Test func lostConnectionWhilePublishingIsFlaggedAsUnknownOutcome() async {
+        let (m, _) = await make([ok(etag: "e1"), validated, .failure(URLError(.networkConnectionLost))])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        await m.publish()
+        guard case .failed(.network) = m.review else { Issue.record("expected network failure"); return }
+        #expect(m.publishOutcomeUnknown)
+        #expect(m.pendingCount == 1)
+        await m.openReview()
+        #expect(!m.publishOutcomeUnknown)
+    }
+
+    @Test func publishSendsWholeTemplateWithOnlyOnePathChanged() async throws {
+        let (m, transport) = await make([ok(etag: "e1"), validated, ok(etag: "e2")])
+        m.stage(maxItems, .value("5"))
+        await m.openReview()
+        await m.publish()
+        let put = try #require(puts(transport, validateOnly: false).first)
+        let sent = try JSONValue.parse(try #require(put.httpBody))
+        let expected = try JSONValue.parse(Fixture.data("remote_config_template"))
+            .setting(["parameters", "max_items", "defaultValue"], to: .object(["value": .string("5")]))
+        #expect(sent == expected)
     }
 
     @Test func missingETagDisablesPublish() async {

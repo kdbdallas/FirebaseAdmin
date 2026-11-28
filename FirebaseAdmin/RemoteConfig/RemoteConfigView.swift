@@ -40,7 +40,7 @@ struct RemoteConfigContent: View {
 
     @State private var search = ""
     @State private var isReviewing = false
-    @State private var publishedVersion: String?
+    @State private var toast: String?
 
     var body: some View {
         content
@@ -51,17 +51,21 @@ struct RemoteConfigContent: View {
                 RemoteConfigReviewSheet(model: model)
             }
             .onChange(of: model.pendingCount) { _, count in
-                if count == 0 { isReviewing = false }
+                guard count == 0, isReviewing else { return }
+                // A publish closes the review in the same step; a still-open review means a
+                // rebase dropped every edit because the console already holds them.
+                if model.review != .closed { show("Your changes are already live.") }
+                isReviewing = false
             }
             .onChange(of: model.review) { _, review in
                 if review == .closed { isReviewing = false }
             }
             .onChange(of: model.lastPublishedVersion) { _, version in
-                if let version { publishedVersion = version }
+                if let version { show("Published version \(version)") }
             }
             .overlay(alignment: .top) {
-                if let publishedVersion {
-                    Label("Published version \(publishedVersion)", systemImage: "checkmark.circle.fill")
+                if let toast {
+                    Label(toast, systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -70,12 +74,17 @@ struct RemoteConfigContent: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .task(id: publishedVersion) {
-                guard publishedVersion != nil else { return }
+            .task(id: toast) {
+                guard toast != nil else { return }
                 try? await Task.sleep(for: .seconds(2))
-                if !Task.isCancelled { withAnimation { publishedVersion = nil } }
+                if !Task.isCancelled { withAnimation { toast = nil } }
             }
-            .animation(.default, value: publishedVersion)
+            .animation(.default, value: toast)
+    }
+
+    private func show(_ text: String) {
+        toast = text
+        AccessibilityNotification.Announcement(text).post()
     }
 
     @ViewBuilder private var content: some View {

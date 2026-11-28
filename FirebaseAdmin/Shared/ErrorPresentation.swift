@@ -46,9 +46,10 @@ struct ErrorPresentation: Equatable {
         case .notFound(let text):
             title = "Not found"
             message = text
-        case .conflict:
+        case .conflict(let text):
             title = "Changed elsewhere"
             message = "Someone changed this since you loaded it. Reload and try again."
+            detail = text
         case .quotaExceeded(let text):
             title = "Quota exceeded"
             message = text
