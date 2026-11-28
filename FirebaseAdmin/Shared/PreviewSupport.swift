@@ -140,6 +140,8 @@ private struct PreviewTransport: HTTPTransport {
             // Sanitized live Crashlytics responses (compiled into Debug builds only).
             let data = Data(PreviewCrashlyticsData.body(name).utf8)
             return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        } else if path.hasSuffix("/metadata") {
+            body = ["dimensions": [["apiName": "customEvent:item_name", "uiName": "Item name"]]]
         } else if path.hasSuffix(":runReport") {
             body = Self.runReport(request.httpBody)
         } else {
@@ -171,6 +173,12 @@ private struct PreviewTransport: HTTPTransport {
         case "platform": rows = sample.platforms.map { row([$0.name], [Double($0.count)]) }
         case "appVersion": rows = sample.appVersions.map { row([$0.name], [Double($0.count)]) }
         case "country": rows = sample.countries.map { row([$0.name], [Double($0.count)]) }
+        case "unifiedScreenName":
+            rows = [row(["Home", "HomeView"], [201_400]), row(["Product", "ProductView"], [98_200]),
+                    row(["(not set)", "SettingsView"], [41_900]), row(["Cart", "CartView"], [22_300]),
+                    row(["Checkout", "CheckoutView"], [9_800])]
+        case "customEvent:item_name":
+            rows = [row(["Blue mug"], [310]), row(["(not set)"], [120]), row(["Tote bag"], [95])]
         default:
             // activeUsers, newUsers, sessions, userEngagementDuration (total seconds), eventCount
             rows = [row(["date_range_0"], [12_840, 2_310, 41_020, 12_840 * 95, 1_204_000]),
