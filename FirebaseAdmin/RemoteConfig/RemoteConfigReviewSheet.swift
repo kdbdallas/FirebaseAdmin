@@ -105,8 +105,14 @@ private struct ReviewRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(edit.slot.parameterKey).font(.body.monospaced())
             Text(edit.slot.condition ?? "Default").font(.caption).foregroundStyle(.secondary)
-            Text("\(edit.base?.displayText ?? "Not set") → \(edit.new.displayText)")
-                .font(.subheadline.monospaced())
+            if let json = JSONText.diffPair(old: edit.base, new: edit.new) {
+                if json.old == nil { caption("Was: \(edit.base?.displayText ?? "Not set")") }
+                if json.new == nil { caption("Now: \(edit.new.displayText)") }
+                JSONDiffView(old: json.old, new: json.new)
+            } else {
+                Text("\(edit.base?.displayText ?? "Not set") → \(edit.new.displayText)")
+                    .font(.subheadline.monospaced())
+            }
             if let conflict = edit.conflict {
                 conflictView(conflict)
             }
@@ -115,11 +121,21 @@ private struct ReviewRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+    }
+
     @ViewBuilder private func conflictView(_ conflict: RemoteConfigConflict) -> some View {
         switch conflict {
         case .changed(let remote):
-            Label("Changed in the console to \(remote.displayText)", systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote).foregroundStyle(.orange)
+            if let json = JSONText.diffPair(old: edit.base, new: remote), json.new != nil {
+                Label("Changed in the console:", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.orange)
+                JSONDiffView(old: json.old, new: json.new)
+            } else {
+                Label("Changed in the console to \(remote.displayText)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
             HStack {
                 // A managed value can't be kept over, so only the console's value is offered.
                 if remote.isEditable {

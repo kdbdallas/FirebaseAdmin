@@ -69,6 +69,9 @@ private struct ValueEditor: View {
     let valueType: RemoteConfigValueType
     let current: RemoteConfigValue
 
+    /// Whether the text is laid out as JSON.
+    private let showsJSON: Bool
+
     /// What the user last typed, valid or not.
     @State private var text: String
     /// True while the user is giving the slot an explicit value, even before valid text is staged.
@@ -82,16 +85,33 @@ private struct ValueEditor: View {
         self.valueType = valueType
         self.current = current
         let effective = model.edit(for: slot)?.new ?? current
-        _text = State(initialValue: { if case .value(let s) = effective { s } else { "" } }())
+        // A string parameter holding a JSON object or array reads better laid out too.
+        let showsJSON = valueType == .json || (valueType == .string && {
+            if case .value(let s) = model.edit(for: slot)?.base ?? current { JSONText.isContainer(s) } else { false }
+        }())
+        self.showsJSON = showsJSON
+        _text = State(initialValue: {
+            guard case .value(let s) = effective else { return "" }
+            return showsJSON ? JSONText.display(s) : s
+        }())
         _isExplicit = State(initialValue: { if case .value = effective { true } else { false } }())
     }
 
     private var edit: RemoteConfigEdit? { model.edit(for: slot) }
     private var effective: RemoteConfigValue { edit?.new ?? current }
 
-    /// The text that would be staged: numbers ignore surrounding whitespace.
+    /// The text that would be staged: numbers ignore surrounding whitespace, and laid-out JSON
+    /// goes back to the stored value's layout.
     private func staged(_ text: String) -> String {
-        valueType == .number ? text.trimmingCharacters(in: .whitespacesAndNewlines) : text
+        if showsJSON {
+            let base: String? = if case .value(let s) = edit?.base ?? current { s } else { nil }
+            return JSONText.staging(text, base: base)
+        }
+        return valueType == .number ? text.trimmingCharacters(in: .whitespacesAndNewlines) : text
+    }
+
+    private func shown(_ value: String) -> String {
+        showsJSON ? JSONText.display(value) : value
     }
 
     private var isValid: Bool { valueType.accepts(staged(text)) }
@@ -119,7 +139,7 @@ private struct ValueEditor: View {
                 // An external change (revert, use theirs, refresh, publish) replaces whatever is typed.
                 if case .value(let s) = value {
                     isExplicit = true
-                    if s != staged(text) { text = s }
+                    if s != staged(text) { text = shown(s) }
                 } else if value == .inAppDefault {
                     isExplicit = false
                 }
@@ -144,14 +164,22 @@ private struct ValueEditor: View {
                 .font(.body.monospacedDigit())
             invalidMessage("Not a valid number")
         case .json:
-            TextField("JSON", text: textBinding, axis: .vertical)
-                .font(.body.monospaced())
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            jsonField("JSON")
             invalidMessage("Not valid JSON")
         case .string:
-            TextField("Value", text: textBinding, axis: .vertical)
+            if showsJSON {
+                jsonField("Value")
+            } else {
+                TextField("Value", text: textBinding, axis: .vertical)
+            }
         }
+    }
+
+    private func jsonField(_ title: String) -> some View {
+        TextField(title, text: textBinding, axis: .vertical)
+            .font(.callout.monospaced())
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
     }
 
     @ViewBuilder private func invalidMessage(_ message: String) -> some View {
@@ -181,7 +209,7 @@ private struct ValueEditor: View {
         } else if isValid {
             model.stage(slot, .value(staged(text)))
         } else if case .value(let base) = edit?.base ?? current {
-            text = base
+            text = shown(base)
             model.stage(slot, .value(base))
         } else if valueType == .string {
             text = ""
