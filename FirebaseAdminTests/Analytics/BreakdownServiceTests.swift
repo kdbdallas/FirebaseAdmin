@@ -43,6 +43,8 @@ import Testing
         let filters = (group?["expressions"] as? [[String: Any]])?.compactMap { $0["filter"] as? [String: Any] } ?? []
         #expect(filters.map { $0["fieldName"] as? String } == ["eventName", "streamId"])
         #expect(filters.map { ($0["stringFilter"] as? [String: Any])?["value"] as? String } == ["screen_view", "s1"])
+        // GA4 matches without regard to case unless told otherwise, mixing `Login` into `login`.
+        #expect(filters.map { ($0["stringFilter"] as? [String: Any])?["caseSensitive"] as? Bool } == [true, true])
     }
 
     @Test func withoutStreamUsesSingleFilter() throws {

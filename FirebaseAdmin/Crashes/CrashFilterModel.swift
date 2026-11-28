@@ -48,6 +48,22 @@ final class CrashFilterModel {
         }
     }
 
+    /// Whether the selected device is known to cover all of its models under the other filters.
+    enum DeviceCoverage: Equatable { case complete, pending, failed(GoogleAPIError) }
+
+    /// Anything but `complete` means a list filtered by the selected device could be missing crashes.
+    func deviceCoverage(for key: CrashesKey) -> DeviceCoverage {
+        guard let selected = filters[.devices] else { return .complete }
+        guard let loader = loaders[.devices], loader.key == query(.devices, key: key) else { return .pending }
+        switch loader.state {
+        case .idle, .loading: return .pending
+        case let .failed(error): return .failed(error)
+        case let .loaded(options):
+            let models = options.first { $0.id == selected.label }?.value.apiValues ?? []
+            return Set(models).isSubset(of: selected.apiValues) ? .complete : .pending
+        }
+    }
+
     func allOptions(_ row: CrashFilterRow) -> [CrashFilterOption] {
         guard let key, let loader = loaders[row] else { return [] }
         if loader.state.error != nil { return [] }
@@ -73,17 +89,27 @@ final class CrashFilterModel {
                       app: ProjectApp, force: Bool) async {
         guard let loader = loaders[row] else { return }
         let query = query(row, key: key)
-        if !force, loader.key == query, loader.state.value != nil { return }
+        if !force, loader.key == query, let options = loader.state.value {
+            widenSelection(row, from: options)
+            return
+        }
         await loader.load(key: query) {
             try await service.filterOptions(row, projectNumber: projectNumber, app: app, range: key.range,
                                             filters: query.filters)
         }
         guard loader.key == query, loader.refreshError == nil, let options = loader.state.value else { return }
         lastOptions[row] = options
-        // A device name can gain models once another filter is lifted; the selection must cover
-        // them all, or crashes would silently be left out.
-        guard query == self.query(row, key: key), let selected = filters[row],
-              let current = options.first(where: { $0.id == selected.label }), current.value != selected else { return }
-        filters[row] = current.value
+        if query == self.query(row, key: key) { widenSelection(row, from: options) }
+    }
+
+    /// A device name can gain models once another filter is lifted; the selection must cover them
+    /// all, or crashes would silently be left out. Models are never removed: one with no crashes
+    /// under a filter changes nothing, and dropping it would only reload the list.
+    private func widenSelection(_ row: CrashFilterRow, from options: [CrashFilterOption]) {
+        guard let selected = filters[row],
+              let current = options.first(where: { $0.id == selected.label }) else { return }
+        let values = Set(selected.apiValues).union(current.value.apiValues)
+        guard values.count > selected.apiValues.count else { return }
+        filters[row] = CrashFilterValue(label: selected.label, apiValues: values.sorted())
     }
 }

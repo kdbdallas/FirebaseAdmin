@@ -30,7 +30,12 @@ struct CrashesView: View {
                 // Right after a filter or range change the loader still holds the previous list,
                 // which must not appear under the new selection.
                 let isCurrent = loader.summary.key == query
-                CrashesContent(state: isCurrent ? loader.summary.state : .loading, filters: filters,
+                let state: LoadState<CrashSummary> = switch filters.deviceCoverage(for: query.key) {
+                case .complete: isCurrent ? loader.summary.state : .loading
+                case .pending: .loading
+                case let .failed(error): .failed(error)
+                }
+                CrashesContent(state: state, filters: filters,
                                refreshError: isCurrent ? loader.summary.refreshError : nil,
                                retry: { Task { await load(app: app, query: query, force: true) } }) { issue in
                     IssueDetailView(project: project, app: app, query: query, issue: issue)

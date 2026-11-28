@@ -123,6 +123,53 @@ private final class RowTransport: HTTPTransport, @unchecked Sendable {
         #expect(model.filters[.devices]?.apiValues == ["Apple (iPad16,1)", "Apple (iPad16,2)"])
     }
 
+    /// Picks the device while a version filter hides one of its models, then lifts the version.
+    private func selectNarrowDeviceThenClearVersion() async throws -> CrashFilterModel {
+        let model = CrashFilterModel()
+        model.toggle(value("1.0"), in: .versions)
+        transport.set("topAppleDevices", devices(["Apple (iPad16,1)"]))
+        await load(model)
+        #expect(model.deviceCoverage(for: key) == .complete)
+        model.toggle(try #require(model.chips(.devices).first).value, in: .devices)
+        #expect(model.deviceCoverage(for: key) == .complete)
+        model.toggle(value("1.0"), in: .versions)
+        return model
+    }
+
+    @Test func clearingAnotherFilterWidensTheDevice() async throws {
+        let model = try await selectNarrowDeviceThenClearVersion()
+        // The narrow list must not be shown as "iPad mini" while the other model is unknown.
+        #expect(model.deviceCoverage(for: key) == .pending)
+        let before = CrashesQuery(key: key, filters: model.filters)
+        transport.set("topAppleDevices", devices(["Apple (iPad16,1)", "Apple (iPad16,2)"]))
+        await load(model)
+        #expect(model.filters[.devices]?.apiValues == ["Apple (iPad16,1)", "Apple (iPad16,2)"])
+        #expect(CrashesQuery(key: key, filters: model.filters) != before)
+        #expect(model.deviceCoverage(for: key) == .complete)
+    }
+
+    @Test func unverifiedDeviceSelectionReportsTheFailure() async throws {
+        let model = try await selectNarrowDeviceThenClearVersion()
+        transport.set("topAppleDevices", status: 500, "{}")
+        await load(model)
+        guard case .failed = model.deviceCoverage(for: key) else {
+            Issue.record("expected a failure, got \(model.deviceCoverage(for: key))")
+            return
+        }
+    }
+
+    @Test func narrowerRowKeepsTheSelection() async throws {
+        transport.set("topAppleDevices", devices(["Apple (iPad16,1)", "Apple (iPad16,2)"]))
+        let model = CrashFilterModel()
+        await load(model)
+        model.toggle(try #require(model.chips(.devices).first).value, in: .devices)
+        let selected = model.filters
+        transport.set("topAppleDevices", devices(["Apple (iPad16,1)"]))
+        await load(model, force: true)
+        #expect(model.filters == selected)
+        #expect(model.deviceCoverage(for: key) == .complete)
+    }
+
     @Test func failedRowKeepsOthers() async {
         transport.set("topVersions", status: 500, "{}")
         transport.set("topAppleDevices", devices(["Apple (iPad16,1)"]))

@@ -12,7 +12,11 @@ struct RunReportRequest: Encodable, Sendable, Equatable {
 
     struct DimensionFilter: Encodable, Sendable, Equatable {
         struct Filter: Encodable, Sendable, Equatable {
-            struct StringFilter: Encodable, Sendable, Equatable { let value: String }
+            struct StringFilter: Encodable, Sendable, Equatable {
+                let value: String
+                /// GA4 ignores case by default, which would mix `Login` into `login`.
+                let caseSensitive = true
+            }
             let fieldName: String
             let stringFilter: StringFilter
         }
