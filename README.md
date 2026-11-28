@@ -1,6 +1,6 @@
 # Firebase Admin
 
-A SwiftUI app for iPhone and iPad (iOS 26+) for administering Firebase projects from your devices. It also runs on Apple Silicon Macs as "Designed for iPad". It talks directly to Google and Firebase REST APIs (Firebase Management, Google Analytics Data, Crashlytics, Cloud Messaging, BigQuery, Cloud Billing). It has no third-party dependencies.
+A SwiftUI app for iPhone and iPad (iOS 26+) for administering Firebase projects from your devices. It also runs on Apple Silicon Macs as "Designed for iPad". It talks directly to Google and Firebase REST APIs (Firebase Management, Google Analytics Data, Crashlytics, Cloud Messaging, Firebase Remote Config, BigQuery, Cloud Billing). It has no third-party dependencies.
 
 ## Screenshots
 
@@ -43,14 +43,14 @@ Accounts sync between devices through iCloud Keychain. An account added on anoth
    - `https://www.googleapis.com/auth/cloud-platform`
    - `https://www.googleapis.com/auth/analytics.readonly`
 2. Create an OAuth client of type iOS with the app's bundle ID, and put the client ID into `GOOGLE_CLIENT_ID` in `Config/Local.xcconfig`.
-3. Turn these on once, in the OAuth client project: Firebase Management API, Google Analytics Data API, Firebase Crashlytics API, Firebase Cloud Messaging API, BigQuery API, Cloud Billing API.
+3. Turn these on once, in the OAuth client project: Firebase Management API, Google Analytics Data API, Firebase Crashlytics API, Firebase Cloud Messaging API, Firebase Remote Config API, BigQuery API, Cloud Billing API.
 4. For each project where Performance matters, turn on the BigQuery export: Firebase console, Project settings, Integrations, BigQuery. This works on the Spark plan through the BigQuery sandbox, so no billing account is required.
 
 Also set `GOOGLE_REVERSED_CLIENT_ID` to the client ID with its parts reversed. For example, `123-abc.apps.googleusercontent.com` becomes `com.googleusercontent.apps.123-abc`.
 
 ### IAM roles
 
-You can sign in with any number of Google accounts. Each account sees the projects its IAM roles allow. Sending FCM needs Owner/Editor (or `cloudmessaging.messages.create`), Crashlytics/Analytics need at least Viewer, and Performance needs BigQuery Data Viewer + Job User on the client project.
+You can sign in with any number of Google accounts. Each account sees the projects its IAM roles allow. Sending FCM needs Owner/Editor (or `cloudmessaging.messages.create`), Crashlytics/Analytics need at least Viewer, and Performance needs BigQuery Data Viewer + Job User on the client project. Remote Config needs Viewer to read and Remote Config Admin (or Editor) to publish.
 
 ## Build and test
 

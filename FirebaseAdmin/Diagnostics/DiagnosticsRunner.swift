@@ -114,6 +114,16 @@ struct DiagnosticsRunner: Sendable {
             return "Billing enabled (\(info.billingAccountName ?? "unknown account"))" + note
         })
 
+        checks.append(await check("remote-config", "Remote Config") {
+            // A read only: diagnostics never publishes a template.
+            let response = try await client.response(APIRequest(
+                api: .remoteConfig, url: RemoteConfigService.url(projectID: projectID),
+                targetProjectID: projectID, headers: ["Accept-Encoding": "gzip"]))
+            let note = save("remote-config", response.data)
+            let template = try RemoteConfigTemplate(raw: JSONValue.parse(response.data), etag: response.etag)
+            return "\(template.parameters.count) parameter(s)" + note
+        })
+
         checks.append(await check("bigquery", "BigQuery performance export") {
             try await bigQuery(client: client, projectID: projectID)
         })
