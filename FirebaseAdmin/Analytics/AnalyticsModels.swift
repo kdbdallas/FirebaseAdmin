@@ -17,11 +17,23 @@ struct RunReportRequest: Encodable, Sendable, Equatable {
             let stringFilter: StringFilter
         }
 
-        let filter: Filter
+        struct Group: Encodable, Sendable, Equatable { let expressions: [DimensionFilter] }
+
+        /// Exactly one of `filter` and `andGroup` is set.
+        var filter: Filter?
+        var andGroup: Group?
+
+        /// Rows whose `field` is exactly `value`.
+        static func exact(_ field: String, _ value: String) -> DimensionFilter {
+            DimensionFilter(filter: .init(fieldName: field, stringFilter: .init(value: value)))
+        }
 
         /// Restricts a report to one data stream.
-        static func stream(_ id: String) -> DimensionFilter {
-            DimensionFilter(filter: .init(fieldName: "streamId", stringFilter: .init(value: id)))
+        static func stream(_ id: String) -> DimensionFilter { exact("streamId", id) }
+
+        /// All of `filters` at once; nil when there are none.
+        static func all(_ filters: [DimensionFilter]) -> DimensionFilter? {
+            filters.count > 1 ? DimensionFilter(andGroup: .init(expressions: filters)) : filters.first
         }
     }
 
