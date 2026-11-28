@@ -12,18 +12,22 @@ struct GoogleAPIClient: Sendable {
     }
 
     func data(_ r: APIRequest) async throws -> Data {
-        var (data, status) = try await perform(r, forceRefresh: false)
-        if status == 401 {
-            (data, status) = try await perform(r, forceRefresh: true)
-            if status == 401 {
+        try await response(r).data
+    }
+
+    func response(_ r: APIRequest) async throws -> APIResponse {
+        var (data, http) = try await perform(r, forceRefresh: false)
+        if http.statusCode == 401 {
+            (data, http) = try await perform(r, forceRefresh: true)
+            if http.statusCode == 401 {
                 await tokens.reportUnauthenticated()
                 throw GoogleAPIError.unauthenticated
             }
         }
-        guard (200..<300).contains(status) else {
-            throw GoogleAPIError.from(status: status, body: data)
+        guard (200..<300).contains(http.statusCode) else {
+            throw GoogleAPIError.from(status: http.statusCode, body: data)
         }
-        return data
+        return APIResponse(data: data, etag: http.value(forHTTPHeaderField: "ETag"))
     }
 
     func decode<T: Decodable>(_ r: APIRequest, as: T.Type) async throws -> T {
@@ -35,7 +39,7 @@ struct GoogleAPIClient: Sendable {
         }
     }
 
-    private func perform(_ r: APIRequest, forceRefresh: Bool) async throws -> (Data, Int) {
+    private func perform(_ r: APIRequest, forceRefresh: Bool) async throws -> (Data, HTTPURLResponse) {
         let token = try await tokens.accessToken(forceRefresh: forceRefresh)
         var request = URLRequest(url: r.url)
         request.httpMethod = r.method
@@ -47,9 +51,10 @@ struct GoogleAPIClient: Sendable {
         if quotaModes[r.api] == .targetProject, let project = r.targetProjectID {
             request.setValue(project, forHTTPHeaderField: "x-goog-user-project")
         }
+        for (name, value) in r.headers { request.setValue(value, forHTTPHeaderField: name) }
         do {
             let (data, response) = try await transport.send(request)
-            return (data, response.statusCode)
+            return (data, response)
         } catch let error as URLError {
             if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
             throw GoogleAPIError.network(error.localizedDescription)

@@ -1,7 +1,7 @@
 import Foundation
 
 enum GoogleAPI: String, Sendable, CaseIterable {
-    case firebaseManagement, analyticsData, crashlytics, fcm, bigQuery, cloudBilling
+    case firebaseManagement, analyticsData, crashlytics, fcm, bigQuery, cloudBilling, remoteConfig
 }
 
 /// Which project Google bills quota to for a given API.
@@ -18,6 +18,13 @@ struct APIRequest: Sendable {
     var url: URL
     var body: Data? = nil
     var targetProjectID: String? = nil
+    /// Extra request headers, applied after the defaults (e.g. `If-Match`).
+    var headers: [String: String] = [:]
+}
+
+struct APIResponse: Sendable {
+    let data: Data
+    let etag: String?
 }
 
 extension JSONDecoder {

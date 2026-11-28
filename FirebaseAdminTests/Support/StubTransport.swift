@@ -5,7 +5,7 @@ import Foundation
 /// When the queue runs dry it keeps answering 200 with an empty JSON object.
 final class StubTransport: HTTPTransport, @unchecked Sendable {
     enum Reply {
-        case response(status: Int, body: Data)
+        case response(status: Int, body: Data, headers: [String: String] = [:])
         case failure(any Error)
     }
 
@@ -29,8 +29,8 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
         }
         if let delay { try await Task.sleep(for: delay) }
         switch reply {
-        case let .response(status, body):
-            let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        case let .response(status, body, headers):
+            let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
             return (body, http)
         case let .failure(error):
             throw error
