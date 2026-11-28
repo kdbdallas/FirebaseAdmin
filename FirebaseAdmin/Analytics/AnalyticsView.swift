@@ -26,7 +26,7 @@ struct AnalyticsView: View {
     var body: some View {
         content
             .task(id: linkKey) { await loadLink() }
-            .task(id: overviewKey) { await loadOverview() }
+            .task(id: overviewKey) { await loadOverviewIfNeeded() }
     }
 
     @ViewBuilder private var content: some View {
@@ -41,7 +41,7 @@ struct AnalyticsView: View {
                 // always be changed, including back to "All streams".
                 VStack(spacing: 0) {
                     StreamPicker(streams: streamChoices(link), streamID: $streamID)
-                    overviewContent
+                    overviewContent(link)
                 }
             } else {
                 ContentUnavailableView("Analytics isn't linked for this project", systemImage: "chart.xyaxis.line",
@@ -50,15 +50,20 @@ struct AnalyticsView: View {
         }
     }
 
-    @ViewBuilder private var overviewContent: some View {
+    @ViewBuilder private func overviewContent(_ link: AnalyticsLink) -> some View {
         switch loader.overview.state {
         case .idle, .loading:
             ProgressView("Loading Analytics…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(error):
             ErrorStateView(error: error, feature: ProjectSection.analytics.feature) { Task { await loadOverview() } }
         case let .loaded(overview):
-            AnalyticsContent(overview: overview, refreshError: loader.overview.refreshError) {
-                Task { await loadOverview() }
+            AnalyticsContent(overview: overview, refreshError: loader.overview.refreshError,
+                             retry: { Task { await loadOverview() } }) { subject in
+                // The overview on screen was loaded for `loader.overview.key`, not necessarily the
+                // selection being loaded, so the detail uses that one.
+                if let key = loader.overview.key {
+                    BreakdownView(context: drillContext(key, link: link), subject: subject, accountID: accountID)
+                }
             }
             .refreshable {
                 await loadLink()
@@ -86,6 +91,19 @@ struct AnalyticsView: View {
         guard let key = overviewKey else { return }
         await loader.loadOverview(client: services.client(for: accountID), key: key, projectID: project.id,
                                   projectName: project.displayName, quotaBoard: services.quotaBoard)
+    }
+
+    private func loadOverviewIfNeeded() async {
+        guard let key = overviewKey else { return }
+        await loader.loadOverviewIfNeeded(client: services.client(for: accountID), key: key, projectID: project.id,
+                                          projectName: project.displayName, quotaBoard: services.quotaBoard)
+    }
+
+    private func drillContext(_ key: AnalyticsKey, link: AnalyticsLink) -> DrillContext {
+        let label = streamChoices(link).first { $0.id == key.streamID }?.label
+        return DrillContext(propertyID: key.propertyID, projectID: project.id, projectName: project.displayName,
+                            range: key.range, streamID: key.streamID,
+                            streamLabel: key.streamID == nil ? "All streams" : label ?? "Stream \(key.streamID ?? "")")
     }
 }
 
@@ -118,10 +136,11 @@ struct StreamPicker: View {
 }
 
 /// Pure presentation of a loaded overview (also used by previews).
-struct AnalyticsContent: View {
+struct AnalyticsContent<Detail: View>: View {
     let overview: AnalyticsOverview
     var refreshError: GoogleAPIError?
     var retry: () -> Void = {}
+    @ViewBuilder let detail: (DrillSubject) -> Detail
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -148,15 +167,15 @@ struct AnalyticsContent: View {
                     DailyUsersChart(points: overview.dailyActiveUsers)
                 }
             }
-            CountSection(title: "Top events", counts: overview.topEvents)
-            CountSection(title: "Platforms", counts: overview.platforms)
-            CountSection(title: "App versions", counts: overview.appVersions)
-            CountSection(title: "Countries", counts: overview.countries)
+            CountSection(title: "Top events", kind: .event, counts: overview.topEvents, detail: detail)
+            CountSection(title: "Platforms", kind: .platform, counts: overview.platforms, detail: detail)
+            CountSection(title: "App versions", kind: .appVersion, counts: overview.appVersions, detail: detail)
+            CountSection(title: "Countries", kind: .country, counts: overview.countries, detail: detail)
         }
     }
 }
 
-private struct QuotaBanner: View {
+struct QuotaBanner: View {
     let message: String
 
     var body: some View {
@@ -230,9 +249,11 @@ private struct DailyUsersChart: View {
     }
 }
 
-private struct CountSection: View {
+private struct CountSection<Detail: View>: View {
     let title: String
+    let kind: DrillKind
     let counts: [NamedCount]
+    let detail: (DrillSubject) -> Detail
 
     var body: some View {
         Section(title) {
@@ -240,10 +261,14 @@ private struct CountSection: View {
                 Text("No data for this period").foregroundStyle(.secondary)
             } else {
                 ForEach(counts) { item in
-                    LabeledContent {
-                        Text(item.count.formatted()).monospacedDigit()
+                    NavigationLink {
+                        detail(DrillSubject(kind: kind, name: item.name, total: item.count))
                     } label: {
-                        Text(item.name).lineLimit(1)
+                        LabeledContent {
+                            Text(item.count.formatted()).monospacedDigit()
+                        } label: {
+                            Text(item.name).lineLimit(1)
+                        }
                     }
                 }
             }
@@ -290,7 +315,7 @@ private struct AnalyticsContentPreview: View {
             VStack(spacing: 0) {
                 StreamPicker(streams: [StreamChoice(id: "1", label: "Northwind (iOS)"), StreamChoice(id: "2", label: "Northwind (Android)")],
                              streamID: $stream)
-                AnalyticsContent(overview: overview)
+                AnalyticsContent(overview: overview) { Text($0.name) }
             }
                 .navigationTitle("Analytics")
                 .navigationBarTitleDisplayMode(.inline)

@@ -55,7 +55,7 @@ struct AnalyticsService: Sendable {
             quota: lowest)
     }
 
-    private func run(_ request: RunReportRequest, _ propertyID: String, _ projectID: String?) async throws -> Data {
+    func run(_ request: RunReportRequest, _ propertyID: String, _ projectID: String?) async throws -> Data {
         guard let url = URL(string: "https://analyticsdata.googleapis.com/v1beta/properties/\(propertyID):runReport") else {
             throw GoogleAPIError.decoding("Invalid property ID \(propertyID)")
         }

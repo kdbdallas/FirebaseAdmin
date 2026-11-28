@@ -14,7 +14,10 @@ struct SectionChipRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(ProjectSection.allCases) { section in
-                        chip(section).id(section)
+                        Chip(section.label, systemImage: section.systemImage, isSelected: section == selection) {
+                            selection = section
+                        }
+                        .id(section)
                     }
                 }
                 .padding(.horizontal)
@@ -24,24 +27,6 @@ struct SectionChipRow: View {
                 withAnimation { proxy.scrollTo(new, anchor: .center) }
             }
         }
-    }
-
-    private func chip(_ section: ProjectSection) -> some View {
-        let isSelected = section == selection
-        return Button {
-            selection = section
-        } label: {
-            Label(section.label, systemImage: section.systemImage)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.background.secondary), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

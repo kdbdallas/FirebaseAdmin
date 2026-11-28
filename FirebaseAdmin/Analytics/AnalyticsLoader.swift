@@ -14,6 +14,15 @@ final class AnalyticsLoader {
         await link.load(key: key) { try await service.analyticsLink(projectID: key.projectID) }
     }
 
+    /// Loads the overview unless this one is already on screen, so coming back from a detail screen
+    /// doesn't spend quota again.
+    func loadOverviewIfNeeded(client: GoogleAPIClient, key: AnalyticsKey, projectID: String,
+                              projectName: String? = nil, quotaBoard: QuotaBoard? = nil) async {
+        guard overview.key != key || overview.state.value == nil else { return }
+        await loadOverview(client: client, key: key, projectID: projectID, projectName: projectName,
+                           quotaBoard: quotaBoard)
+    }
+
     /// Publishes the loaded quota to `quotaBoard` (under `projectName`) for the Usage screen.
     func loadOverview(client: GoogleAPIClient, key: AnalyticsKey, projectID: String,
                       projectName: String? = nil, quotaBoard: QuotaBoard? = nil) async {

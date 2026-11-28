@@ -14,6 +14,11 @@ Sample data (launch a Debug build with `-PreviewData`).
 
 <img src="docs/screenshots/iphone-usage.png" alt="Usage screen with BigQuery ledger" width="280">
 
+## Drill-downs
+
+- **Analytics:** tap an event, platform, app version or country to break it down by screen, version, platform or country, one at a time. Events also offer any event parameters registered as custom dimensions in Google Analytics.
+- **Crashes:** filter the issue list by app version, device and OS version. Each filter row counts crashes under the other rows' selections.
+
 ## How cost tracking works
 
 Performance reports run BigQuery queries against your Performance Monitoring export, so the app keeps its own ledger of the bytes those queries scan.
